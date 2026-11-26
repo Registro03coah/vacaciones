@@ -275,11 +275,17 @@
                                 <label class="form-label fw-bold">Contraseña</label>
                                 <input type="password" class="form-control enter-next" id="loginPasswordInput" placeholder="Contraseña">
                             </div>
-                            <div class="d-grid mb-3">
+                            <div class="d-grid mb-2">
                                 <button class="btn btn-sm text-white fw-bold" style="background-color: var(--ine-primary);" id="btnLoginAcceder" onclick="validarLoginEmpleado()">Ingresar</button>
                             </div>
+                            <div class="text-center mb-2">
+                                <a href="#" class="small fw-semibold text-decoration-none" style="color: var(--ine-primary);" onclick="abrirModalOlvidePassword(); return false;">
+                                    <i class="fa-solid fa-key me-1"></i> Olvidé mi contraseña
+                                </a>
+                            </div>
+                            <hr class="my-2">
                             <div class="text-center">
-                                <a href="#" class="small text-secondary text-decoration-none" onclick="irAlMenuAdminDirecto()"><i class="fa-solid fa-lock me-1"></i> Panel Administrador</a>
+                                <a href="#" class="small text-secondary text-decoration-none" onclick="irAlMenuAdminDirecto(); return false;"><i class="fa-solid fa-lock me-1"></i> Panel Administrador</a>
                             </div>
                         </div>
                     </div>
@@ -610,6 +616,32 @@
     <footer class="footer-bar">
         <span>© 2026 Carrivers Desing. Todos los derechos reservados. | 03 Junta Distrital Ejecutiva - INE Coahuila</span>
     </footer>
+
+    <!-- MODAL OLVIDÉ MI CONTRASEÑA (RESTABLECIMIENTO POR CORREO INE) -->
+    <div class="modal fade" id="modalOlvidePassword" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header text-white py-2" style="background-color: var(--ine-primary);">
+                    <h6 class="modal-title"><i class="fa-solid fa-envelope-circle-check me-2"></i> Recuperar / Restablecer Contraseña</h6>
+                    <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Ingresa tu <b>correo institucional INE</b> registrado en el directorio para restablecer tu contraseña:</p>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">Correo Institucional INE</label>
+                        <input type="email" class="form-control form-control-sm" id="txtCorreoRecuperacionIne" placeholder="nombre.apellido@ine.mx">
+                    </div>
+                    <div id="alertaRecuperacionPassword" class="alert py-2 small d-none mb-0 mt-2" role="alert"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="button" class="btn btn-sm text-white fw-bold" style="background-color: var(--ine-primary);" onclick="procesarRecuperacionPasswordIne()">
+                        <i class="fa-solid fa-rotate-right me-1"></i> Restablecer contraseña
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- MODAL RECORDATORIO CAMBIO DE CONTRASEÑA POR DEFECTO -->
     <div class="modal fade" id="modalRecordatorioPassword" tabindex="-1">
@@ -962,6 +994,65 @@
             const inst = bootstrap.Modal.getInstance(modalRecEl);
             if (inst) inst.hide();
             abrirModalCambiarPasswordUsuario();
+        }
+
+        function abrirModalOlvidePassword() {
+            const inputCorreo = document.getElementById('txtCorreoRecuperacionIne');
+            const alerta = document.getElementById('alertaRecuperacionPassword');
+            inputCorreo.value = '';
+            alerta.className = 'alert py-2 small d-none mb-0 mt-2';
+            alerta.innerHTML = '';
+
+            const nombreSel = document.getElementById('loginNombreSelect').value;
+            if (nombreSel) {
+                const empSel = catalogoEmpleados.find(e => e.nombre === nombreSel);
+                if (empSel && empSel.correo) {
+                    inputCorreo.value = empSel.correo;
+                }
+            }
+            new bootstrap.Modal(document.getElementById('modalOlvidePassword')).show();
+        }
+
+        function procesarRecuperacionPasswordIne() {
+            const correoIngresado = document.getElementById('txtCorreoRecuperacionIne').value.trim().toLowerCase();
+            const alerta = document.getElementById('alertaRecuperacionPassword');
+
+            if (!correoIngresado || !correoIngresado.includes('@')) {
+                alerta.className = 'alert alert-danger py-2 small mb-0 mt-2';
+                alerta.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-1"></i> Escribe un correo institucional INE válido.';
+                return;
+            }
+
+            if (!correoIngresado.endsWith('@ine.mx')) {
+                alerta.className = 'alert alert-danger py-2 small mb-0 mt-2';
+                alerta.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-1"></i> Debes ingresar tu correo institucional con terminación <b>@ine.mx</b>.';
+                return;
+            }
+
+            const emp = catalogoEmpleados.find(e => String(e.correo || '').trim().toLowerCase() === correoIngresado);
+            if (!emp) {
+                alerta.className = 'alert alert-danger py-2 small mb-0 mt-2';
+                alerta.innerHTML = '<i class="fa-solid fa-circle-xmark me-1"></i> No se encontró ningún usuario registrado con ese correo institucional.';
+                return;
+            }
+
+            const passwordRestablecida = obtenerPasswordDefaultModulo(emp) || `MAC_${emp.modulo || '2026'}`;
+            emp.password = passwordRestablecida;
+            emp.passwordDefaultModulo = passwordRestablecida;
+
+            guardarEnFirebase();
+
+            const selectLogin = document.getElementById('loginNombreSelect');
+            if (selectLogin) selectLogin.value = emp.nombre;
+            const inputPassLogin = document.getElementById('loginPasswordInput');
+            if (inputPassLogin) inputPassLogin.value = passwordRestablecida;
+
+            alerta.className = 'alert alert-success py-2 small mb-0 mt-2';
+            alerta.innerHTML = `
+                <i class="fa-solid fa-circle-check me-1"></i> Contraseña restablecida para <b>${emp.nombre}</b>.<br>
+                Tu contraseña temporal del módulo <b>${emp.modulo}</b> es: <code>${passwordRestablecida}</code><br>
+                <span class="text-muted">Al iniciar sesión podrás cambiarla por una personalizada.</span>
+            `;
         }
 
         function poblarMesesCalendarioPermitidos() {
@@ -1363,6 +1454,7 @@
                     const target = e.target;
                     if (target.id === 'loginPasswordInput') document.getElementById('btnLoginAcceder').click();
                     else if (target.id === 'adminPasswordInput') document.getElementById('btnAdminLogin').click();
+                    else if (target.id === 'txtCorreoRecuperacionIne') procesarRecuperacionPasswordIne();
                 }
             });
         }
@@ -1562,7 +1654,7 @@
                 </div>
 
                 <div class="text-end mb-3" style="line-height: 1.4;">
-                    Monclova, Coahuila, a ${fechaHoy}.<br>
+                    Monclova, Coahuila, a ${fechaHoy}<br>
                     <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional 2026.
                 </div>
 
