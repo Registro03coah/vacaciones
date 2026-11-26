@@ -65,6 +65,10 @@
         }
         .nav-pills .nav-link.active {
             background-color: var(--ine-primary) !important;
+            color: #ffffff !important;
+        }
+        .nav-pills .nav-link.active.text-danger {
+            color: #ffffff !important;
         }
         .nav-pills .nav-link {
             color: var(--ine-dark);
@@ -826,9 +830,12 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
+        const SESSION_STORAGE_KEY = "sesion_vacaciones_ine_d03";
+
         let passwordAdmin = "admin2026";
         let usuarioActual = null;
         let esAdminGlobal = false;
+        let sesionRestauradaEnCarga = false;
         let limiteDiasGlobal = 10;
 
         let catalogoEmpleados = [];
@@ -873,6 +880,92 @@
             configurarNavegacionEnter();
         };
 
+        function guardarSesionEnStorage(tipo, nombreUsuario = null) {
+            try {
+                sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ tipo, nombre: nombreUsuario }));
+            } catch (e) {}
+        }
+
+        function limpiarSesionEnStorage() {
+            try {
+                sessionStorage.removeItem(SESSION_STORAGE_KEY);
+            } catch (e) {}
+        }
+
+        function activarVistaEmpleado(emp, esRehidratacion = false) {
+            usuarioActual = emp;
+            esAdminGlobal = false;
+
+            document.getElementById('loginEmpleadoContainer').classList.add('d-none');
+            document.getElementById('mainAppContainer').classList.remove('d-none');
+            document.getElementById('tabSolicitudNavItem').style.display = 'block';
+            document.getElementById('tabAdminNavItem').style.display = 'none';
+
+            if (!esRehidratacion) {
+                const solicitudTab = document.getElementById('pills-solicitud-tab');
+                new bootstrap.Tab(solicitudTab).show();
+            }
+
+            document.getElementById('lblUsuarioLogueado').textContent = emp.nombre;
+            document.getElementById('lblModuloUsuarioContexto').textContent = `Módulo / Área: ${emp.modulo}`;
+            document.getElementById('solNombreInput').value = emp.nombre;
+            document.getElementById('solModulo').value = emp.modulo;
+            document.getElementById('solPuesto').value = emp.puesto;
+
+            document.getElementById('lblFiltroVistaActiva').textContent = `Vista filtrada (Módulo ${emp.modulo})`;
+
+            renderTablaConsultaPrevia();
+            renderTable();
+            actualizarContadorBuzonUsuario();
+            if (!esRehidratacion) {
+                cargarPeriodosObligatoriosAutomaticos();
+            }
+        }
+
+        function activarVistaAdminAutenticado(esRehidratacion = false) {
+            usuarioActual = null;
+            esAdminGlobal = true;
+
+            document.getElementById('loginEmpleadoContainer').classList.add('d-none');
+            document.getElementById('mainAppContainer').classList.remove('d-none');
+            document.getElementById('tabSolicitudNavItem').style.display = 'none';
+            document.getElementById('tabAdminNavItem').style.display = 'block';
+
+            if (!esRehidratacion) {
+                const adminTab = document.getElementById('pills-admin-tab');
+                new bootstrap.Tab(adminTab).show();
+            }
+
+            document.getElementById('adminLoginBox').classList.add('d-none');
+            document.getElementById('adminPanelBox').classList.remove('d-none');
+            document.getElementById('lblFiltroVistaActiva').textContent = "Vista general (Administrador)";
+            actualizarPanelEstadisticasAdmin();
+            actualizarBadgesFestivos();
+            renderTable();
+        }
+
+        function restaurarSesionDesdeStorage() {
+            if (sesionRestauradaEnCarga) return;
+            try {
+                const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+                if (!raw) return;
+                const sesion = JSON.parse(raw);
+                if (!sesion || !sesion.tipo) return;
+
+                if (sesion.tipo === 'empleado' && sesion.nombre) {
+                    const emp = catalogoEmpleados.find(e => e.nombre === sesion.nombre);
+                    if (emp) {
+                        sesionRestauradaEnCarga = true;
+                        activarVistaEmpleado(emp, true);
+                        cargarPeriodosObligatoriosAutomaticos();
+                    }
+                } else if (sesion.tipo === 'admin') {
+                    sesionRestauradaEnCarga = true;
+                    activarVistaAdminAutenticado(true);
+                }
+            } catch (e) {}
+        }
+
         // Semáforo de Conexión Firebase (.info/connected)
         function iniciarMonitoreoConexionFirebase() {
             const statusBadge = document.getElementById('firebaseStatusBadge');
@@ -911,9 +1004,11 @@
                     notificacionesUsuarios = {};
                 }
                 poblarSelectLogin();
+                restaurarSesionDesdeStorage();
                 if (usuarioActual) {
+                    const empActualizado = catalogoEmpleados.find(e => e.nombre === usuarioActual.nombre);
+                    if (empActualizado) usuarioActual = empActualizado;
                     actualizarContadorBuzonUsuario();
-                    cargarPeriodosObligatoriosAutomaticos();
                 }
                 renderTable();
             });
@@ -931,6 +1026,7 @@
 
         function borrarSistemaCompletoDeCero() {
             if (confirm("⚠️ ¿Estás seguro de realizar el BORRADO TOTAL?\nEsta acción eliminará todas las bases de datos, solicitudes, personal y restricciones.")) {
+                limpiarSesionEnStorage();
                 db.ref('sistema_vacaciones').off();
                 db.ref('sistema_vacaciones').remove().then(() => {
                     catalogoEmpleados = [];
@@ -956,6 +1052,7 @@
 
         function poblarSelectLogin() {
             const select = document.getElementById('loginNombreSelect');
+            const valorPrevio = select.value;
             select.innerHTML = '<option value="">-- Seleccione su nombre --</option>';
             catalogoEmpleados.forEach(emp => {
                 const opt = document.createElement('option');
@@ -963,6 +1060,7 @@
                 opt.textContent = `${emp.nombre} (${emp.modulo})`;
                 select.appendChild(opt);
             });
+            if (valorPrevio) select.value = valorPrevio;
         }
 
         function validarLoginEmpleado() {
@@ -972,29 +1070,9 @@
             const emp = catalogoEmpleados.find(e => e.nombre === nombre);
             if (!emp || pass !== emp.password) { alert('Contraseña incorrecta.'); return; }
 
-            usuarioActual = emp;
-            esAdminGlobal = false;
-            
-            document.getElementById('loginEmpleadoContainer').classList.add('d-none');
-            document.getElementById('mainAppContainer').classList.remove('d-none');
-            document.getElementById('tabSolicitudNavItem').style.display = 'block';
-            document.getElementById('tabAdminNavItem').style.display = 'none';
-
-            const solicitudTab = document.getElementById('pills-solicitud-tab');
-            new bootstrap.Tab(solicitudTab).show();
-
-            document.getElementById('lblUsuarioLogueado').textContent = emp.nombre;
-            document.getElementById('lblModuloUsuarioContexto').textContent = `Módulo / Área: ${emp.modulo}`;
-            document.getElementById('solNombreInput').value = emp.nombre;
-            document.getElementById('solModulo').value = emp.modulo;
-            document.getElementById('solPuesto').value = emp.puesto;
-
-            document.getElementById('lblFiltroVistaActiva').textContent = `Vista filtrada (Módulo ${emp.modulo})`;
-
-            renderTablaConsultaPrevia();
-            renderTable();
-            actualizarContadorBuzonUsuario();
-            cargarPeriodosObligatoriosAutomaticos();
+            sesionRestauradaEnCarga = true;
+            guardarSesionEnStorage('empleado', emp.nombre);
+            activarVistaEmpleado(emp, false);
         }
 
         function irAlMenuAdminDirecto() {
@@ -1016,6 +1094,8 @@
         }
 
         function cerrarSesion() {
+            limpiarSesionEnStorage();
+            sesionRestauradaEnCarga = false;
             usuarioActual = null;
             esAdminGlobal = false;
             document.getElementById('mainAppContainer').classList.add('d-none');
@@ -1024,6 +1104,8 @@
         }
 
         function cerrarSesionAdmin() {
+            limpiarSesionEnStorage();
+            sesionRestauradaEnCarga = false;
             document.getElementById('adminPanelBox').classList.add('d-none');
             document.getElementById('adminLoginBox').classList.remove('d-none');
             document.getElementById('adminPasswordInput').value = '';
@@ -1303,12 +1385,9 @@
 
         function verificarPasswordAdmin() {
             if (document.getElementById('adminPasswordInput').value === passwordAdmin) {
-                esAdminGlobal = true;
-                document.getElementById('adminLoginBox').classList.add('d-none');
-                document.getElementById('adminPanelBox').classList.remove('d-none');
-                document.getElementById('lblFiltroVistaActiva').textContent = "Vista general (Administrador)";
-                actualizarPanelEstadisticasAdmin();
-                renderTable();
+                sesionRestauradaEnCarga = true;
+                guardarSesionEnStorage('admin');
+                activarVistaAdminAutenticado(false);
             } else { alert('Contraseña incorrecta.'); }
         }
 
