@@ -372,7 +372,7 @@
                                         </div>
 
                                         <hr class="my-3">
-                                        <h6 class="text-secondary mb-2"><i class="fa-solid fa-calendar-days me-1"></i> Periodos de Vacaciones (Límite: <span id="lblLimiteDias">10</span> días hábiles)</h6>
+                                        <h6 class="text-secondary mb-2"><i class="fa-solid fa-calendar-days me-1"></i> Periodos de Vacaciones (Límite: <span id="lblLimiteDias">10</span> días hábiles) <span class="text-muted fw-normal" id="lblRangoEnPeriodos">· Rango autorizado: Sin definir</span></h6>
                                         
                                         <div id="containerRangosFechas"></div>
 
@@ -614,6 +614,29 @@
         <span>© 2026 Carrivers Desing. Todos los derechos reservados. | 03 Junta Distrital Ejecutiva - INE Coahuila</span>
     </footer>
 
+    <!-- MODAL VENTANA FLOTANTE FECHAS FUERA DEL PERIODO AUTORIZADO -->
+    <div class="modal fade" id="modalRangoNoPermitido" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-danger">
+                <div class="modal-header bg-danger text-white py-2">
+                    <h6 class="modal-title"><i class="fa-solid fa-calendar-xmark me-2"></i> Fecha Fuera del Periodo Autorizado</h6>
+                    <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2" id="mensajeModalRango">La fecha seleccionada no está permitida.</p>
+                    <div class="p-3 bg-light rounded border">
+                        <div class="small text-muted mb-1 fw-bold">Rango de días autorizado por administración:</div>
+                        <div><b>Día inicial:</b> <span id="modalFechaInicialAutorizada" class="text-primary fw-bold">--</span></div>
+                        <div><b>Día final:</b> <span id="modalFechaFinalAutorizada" class="text-primary fw-bold">--</span></div>
+                    </div>
+                </div>
+                <div class="modal-footer py-1">
+                    <button type="button" class="btn btn-danger btn-sm" data-bs-dismiss="modal">Entendido</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL BUZÓN MENSAJES USUARIO -->
     <div class="modal fade" id="modalBuzonUser" tabindex="-1">
         <div class="modal-dialog">
@@ -840,7 +863,7 @@
 
         let catalogoEmpleados = [];
         let registros = [];
-        let periodoGeneral = { inicio: "2026-06-01", fin: "2026-12-31" };
+        let periodoGeneral = { inicio: "", fin: "" };
         let restriccionesAdmin = [];
         let notificacionesUsuarios = {};
         let buzonAdmin = [];
@@ -874,21 +897,79 @@
             return count;
         }
 
+        function actualizarEtiquetaPeriodoValido() {
+            const lbl = document.getElementById('lblPeriodoValidoInfo');
+            const lblEnPeriodos = document.getElementById('lblRangoEnPeriodos');
+            if (periodoGeneral && periodoGeneral.inicio && periodoGeneral.fin) {
+                const iniFmt = formatearFechaDDMMYYYY(periodoGeneral.inicio);
+                const finFmt = formatearFechaDDMMYYYY(periodoGeneral.fin);
+                if (lbl) lbl.innerHTML = `Periodo autorizado por administración: Del <b>${iniFmt}</b> al <b>${finFmt}</b>`;
+                if (lblEnPeriodos) lblEnPeriodos.innerHTML = `· Rango permitido: <b>${iniFmt}</b> al <b>${finFmt}</b>`;
+            } else {
+                if (lbl) lbl.innerHTML = `Periodo autorizado por administración: <b>Sin definir</b>`;
+                if (lblEnPeriodos) lblEnPeriodos.innerHTML = `· Rango permitido: <b>Sin definir</b>`;
+            }
+        }
+
+        function mostrarVentanaRangoNoPermitido(motivoTexto) {
+            const iniTxt = (periodoGeneral && periodoGeneral.inicio) ? formatearFechaDDMMYYYY(periodoGeneral.inicio) : "Sin definir";
+            const finTxt = (periodoGeneral && periodoGeneral.fin) ? formatearFechaDDMMYYYY(periodoGeneral.fin) : "Sin definir";
+            document.getElementById('mensajeModalRango').textContent = motivoTexto;
+            document.getElementById('modalFechaInicialAutorizada').textContent = iniTxt;
+            document.getElementById('modalFechaFinalAutorizada').textContent = finTxt;
+            new bootstrap.Modal(document.getElementById('modalRangoNoPermitido')).show();
+        }
+
+        function validarYRechazarFechaInput(inputEl, filaEl) {
+            const valor = inputEl.value;
+            if (!valor) {
+                recalcularTotalDiasSolicitud();
+                return;
+            }
+            if (periodoGeneral && periodoGeneral.inicio && periodoGeneral.fin) {
+                if (valor < periodoGeneral.inicio) {
+                    inputEl.value = "";
+                    recalcularTotalDiasSolicitud();
+                    mostrarVentanaRangoNoPermitido(`La fecha seleccionada (${formatearFechaDDMMYYYY(valor)}) es menor al día inicial autorizado.`);
+                    return;
+                }
+                if (valor > periodoGeneral.fin) {
+                    inputEl.value = "";
+                    recalcularTotalDiasSolicitud();
+                    mostrarVentanaRangoNoPermitido(`La fecha seleccionada (${formatearFechaDDMMYYYY(valor)}) es mayor al día final autorizado.`);
+                    return;
+                }
+            }
+            if (filaEl) {
+                const delVal = filaEl.querySelector('.fecha-del').value;
+                const alVal = filaEl.querySelector('.fecha-al').value;
+                if (delVal && alVal && delVal > alVal) {
+                    inputEl.value = "";
+                    recalcularTotalDiasSolicitud();
+                    mostrarVentanaRangoNoPermitido("La fecha inicial no puede ser mayor que la fecha final del periodo.");
+                    return;
+                }
+            }
+            recalcularTotalDiasSolicitud();
+        }
+
         window.onload = function() {
+            actualizarEtiquetaPeriodoValido();
+            restaurarSesionDesdeStorage();
             iniciarMonitoreoConexionFirebase();
             sincronizarConFirebase();
             configurarNavegacionEnter();
         };
 
-        function guardarSesionEnStorage(tipo, nombreUsuario = null) {
+        function guardarSesionEnStorage(tipo, payloadUsuario = null) {
             try {
-                sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ tipo, nombre: nombreUsuario }));
+                localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ tipo, usuario: payloadUsuario }));
             } catch (e) {}
         }
 
         function limpiarSesionEnStorage() {
             try {
-                sessionStorage.removeItem(SESSION_STORAGE_KEY);
+                localStorage.removeItem(SESSION_STORAGE_KEY);
             } catch (e) {}
         }
 
@@ -906,14 +987,15 @@
                 new bootstrap.Tab(solicitudTab).show();
             }
 
-            document.getElementById('lblUsuarioLogueado').textContent = emp.nombre;
-            document.getElementById('lblModuloUsuarioContexto').textContent = `Módulo / Área: ${emp.modulo}`;
-            document.getElementById('solNombreInput').value = emp.nombre;
-            document.getElementById('solModulo').value = emp.modulo;
-            document.getElementById('solPuesto').value = emp.puesto;
+            document.getElementById('lblUsuarioLogueado').textContent = emp.nombre || '';
+            document.getElementById('lblModuloUsuarioContexto').textContent = `Módulo / Área: ${emp.modulo || ''}`;
+            document.getElementById('solNombreInput').value = emp.nombre || '';
+            document.getElementById('solModulo').value = emp.modulo || '';
+            document.getElementById('solPuesto').value = emp.puesto || '';
 
-            document.getElementById('lblFiltroVistaActiva').textContent = `Vista filtrada (Módulo ${emp.modulo})`;
+            document.getElementById('lblFiltroVistaActiva').textContent = `Vista filtrada (Módulo ${emp.modulo || ''})`;
 
+            actualizarEtiquetaPeriodoValido();
             renderTablaConsultaPrevia();
             renderTable();
             actualizarContadorBuzonUsuario();
@@ -945,19 +1027,25 @@
         }
 
         function restaurarSesionDesdeStorage() {
-            if (sesionRestauradaEnCarga) return;
             try {
-                const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+                const raw = localStorage.getItem(SESSION_STORAGE_KEY);
                 if (!raw) return;
                 const sesion = JSON.parse(raw);
                 if (!sesion || !sesion.tipo) return;
 
-                if (sesion.tipo === 'empleado' && sesion.nombre) {
-                    const emp = catalogoEmpleados.find(e => e.nombre === sesion.nombre);
-                    if (emp) {
+                if (sesion.tipo === 'empleado' && sesion.usuario) {
+                    const empGuardado = typeof sesion.usuario === 'string'
+                        ? { nombre: sesion.usuario, modulo: '', puesto: '', mac: '' }
+                        : sesion.usuario;
+                    const empEncontrado = catalogoEmpleados.find(e => e.nombre === empGuardado.nombre);
+                    const empAUsar = empEncontrado || empGuardado;
+                    if (empAUsar && empAUsar.nombre) {
+                        const yaEstabaRestaurado = sesionRestauradaEnCarga && usuarioActual && usuarioActual.nombre === empAUsar.nombre;
                         sesionRestauradaEnCarga = true;
-                        activarVistaEmpleado(emp, true);
-                        cargarPeriodosObligatoriosAutomaticos();
+                        activarVistaEmpleado(empAUsar, true);
+                        if (!yaEstabaRestaurado) {
+                            cargarPeriodosObligatoriosAutomaticos();
+                        }
                     }
                 } else if (sesion.tipo === 'admin') {
                     sesionRestauradaEnCarga = true;
@@ -996,6 +1084,14 @@
                         if (data.config.passwordAdmin) {
                             passwordAdmin = data.config.passwordAdmin;
                         }
+                        if (data.config.periodoGeneral && data.config.periodoGeneral.inicio && data.config.periodoGeneral.fin) {
+                            periodoGeneral = {
+                                inicio: data.config.periodoGeneral.inicio,
+                                fin: data.config.periodoGeneral.fin
+                            };
+                            document.getElementById('admPeriodoInicio').value = periodoGeneral.inicio;
+                            document.getElementById('admPeriodoFin').value = periodoGeneral.fin;
+                        }
                     }
                 } else {
                     catalogoEmpleados = [];
@@ -1003,12 +1099,20 @@
                     restriccionesAdmin = [];
                     notificacionesUsuarios = {};
                 }
+                actualizarEtiquetaPeriodoValido();
                 poblarSelectLogin();
                 restaurarSesionDesdeStorage();
                 if (usuarioActual) {
                     const empActualizado = catalogoEmpleados.find(e => e.nombre === usuarioActual.nombre);
-                    if (empActualizado) usuarioActual = empActualizado;
+                    if (empActualizado) {
+                        usuarioActual = empActualizado;
+                        document.getElementById('lblModuloUsuarioContexto').textContent = `Módulo / Área: ${empActualizado.modulo || ''}`;
+                        document.getElementById('solModulo').value = empActualizado.modulo || '';
+                        document.getElementById('solPuesto').value = empActualizado.puesto || '';
+                        document.getElementById('lblFiltroVistaActiva').textContent = `Vista filtrada (Módulo ${empActualizado.modulo || ''})`;
+                    }
                     actualizarContadorBuzonUsuario();
+                    recalcularTotalDiasSolicitud();
                 }
                 renderTable();
             });
@@ -1020,7 +1124,11 @@
                 registros: registros,
                 restricciones: restriccionesAdmin,
                 notificaciones: notificacionesUsuarios,
-                config: { limiteDias: limiteDiasGlobal, passwordAdmin: passwordAdmin }
+                config: {
+                    limiteDias: limiteDiasGlobal,
+                    passwordAdmin: passwordAdmin,
+                    periodoGeneral: periodoGeneral
+                }
             });
         }
 
@@ -1033,13 +1141,18 @@
                     registros = [];
                     restriccionesAdmin = [];
                     notificacionesUsuarios = {};
+                    periodoGeneral = { inicio: "", fin: "" };
                     
                     db.ref('sistema_vacaciones').set({
                         empleados: [],
                         registros: [],
                         restricciones: [],
                         notificaciones: {},
-                        config: { limiteDias: 10, passwordAdmin: passwordAdmin }
+                        config: {
+                            limiteDias: 10,
+                            passwordAdmin: passwordAdmin,
+                            periodoGeneral: periodoGeneral
+                        }
                     }, () => {
                         alert("Sistema borrado y reiniciado desde cero.");
                         window.location.reload();
@@ -1071,7 +1184,7 @@
             if (!emp || pass !== emp.password) { alert('Contraseña incorrecta.'); return; }
 
             sesionRestauradaEnCarga = true;
-            guardarSesionEnStorage('empleado', emp.nombre);
+            guardarSesionEnStorage('empleado', emp);
             activarVistaEmpleado(emp, false);
         }
 
@@ -1127,7 +1240,7 @@
             tbody.innerHTML = '';
             let filtrados = registros;
             if (!esAdminGlobal && usuarioActual) {
-                filtrados = registros.filter(r => r.area === usuarioActual.modulo || r.nombre === usuarioActual.nombre);
+                filtrados = registros.filter(r => (usuarioActual.modulo && r.area === usuarioActual.modulo) || r.nombre === usuarioActual.nombre);
             }
             if (filtrados.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted small">No hay solicitudes registradas.</td></tr>`;
@@ -1175,10 +1288,10 @@
             div.id = rowId;
             div.innerHTML = `
                 <div class="col-5">
-                    <input type="date" class="form-control form-control-sm fecha-del" onchange="recalcularTotalDiasSolicitud()" required>
+                    <input type="date" class="form-control form-control-sm fecha-del" onchange="validarYRechazarFechaInput(this, this.closest('.rango-item'))" required>
                 </div>
                 <div class="col-5">
-                    <input type="date" class="form-control form-control-sm fecha-al" onchange="recalcularTotalDiasSolicitud()" required>
+                    <input type="date" class="form-control form-control-sm fecha-al" onchange="validarYRechazarFechaInput(this, this.closest('.rango-item'))" required>
                 </div>
                 <div class="col-2">
                     <button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="eliminarFilaRango('${rowId}')"><i class="fa-solid fa-trash"></i></button>
@@ -1208,6 +1321,11 @@
                 const del = f.querySelector('.fecha-del').value;
                 const al = f.querySelector('.fecha-al').value;
                 if (del && al) {
+                    if (periodoGeneral && periodoGeneral.inicio && periodoGeneral.fin) {
+                        if (del < periodoGeneral.inicio || al > periodoGeneral.fin || del > al) {
+                            errorMsg = `Fechas fuera del periodo autorizado (${formatearFechaDDMMYYYY(periodoGeneral.inicio)} al ${formatearFechaDDMMYYYY(periodoGeneral.fin)}).`;
+                        }
+                    }
                     let dStart = new Date(del + 'T00:00:00'), dEnd = new Date(al + 'T00:00:00');
                     restriccionesAdmin.forEach(r => {
                         if (r.tipo === 'Bloqueado') {
@@ -1240,6 +1358,11 @@
 
         function enviarSolicitudVacaciones() {
             if (!usuarioActual) return;
+            recalcularTotalDiasSolicitud();
+            if (!document.getElementById('alertaExcesoDias').classList.contains('d-none')) {
+                mostrarVentanaRangoNoPermitido(document.getElementById('mensajeAlertaTexto').textContent);
+                return;
+            }
             const nombre = usuarioActual.nombre, modulo = usuarioActual.modulo, puesto = usuarioActual.puesto;
             const totalDias = parseInt(document.getElementById('totalDiasSolicitados').textContent);
 
@@ -1418,11 +1541,10 @@
             if(!n) { alert('Contraseña inválida'); return; }
             passwordAdmin = n;
             
-            db.ref('sistema_vacaciones').update({
-                config: { 
-                    limiteDias: limiteDiasGlobal, 
-                    passwordAdmin: passwordAdmin 
-                }
+            db.ref('sistema_vacaciones/config').update({
+                limiteDias: limiteDiasGlobal,
+                passwordAdmin: passwordAdmin,
+                periodoGeneral: periodoGeneral
             }).then(() => {
                 alert('Contraseña de administrador actualizada y guardada con éxito en la nube.');
                 bootstrap.Modal.getInstance(document.getElementById('modalCambiarPasswordAdmin')).hide();
@@ -1441,9 +1563,27 @@
         }
 
         function guardarPeriodoGeneral() {
-            periodoGeneral = { inicio: document.getElementById('admPeriodoInicio').value, fin: document.getElementById('admPeriodoFin').value };
-            document.getElementById('lblPeriodoValidoInfo').innerHTML = `Periodo autorizado: Del <b>${formatearFechaDDMMYYYY(periodoGeneral.inicio)}</b> al <b>${formatearFechaDDMMYYYY(periodoGeneral.fin)}</b>`;
-            alert('Periodo general actualizado.');
+            const inicio = document.getElementById('admPeriodoInicio').value;
+            const fin = document.getElementById('admPeriodoFin').value;
+            if (!inicio || !fin) {
+                alert('Seleccione ambas fechas (inicio y fin).');
+                return;
+            }
+            if (inicio > fin) {
+                alert('La fecha de inicio no puede ser mayor que la fecha de fin.');
+                return;
+            }
+            periodoGeneral = { inicio, fin };
+            actualizarEtiquetaPeriodoValido();
+            db.ref('sistema_vacaciones/config').update({
+                limiteDias: limiteDiasGlobal,
+                passwordAdmin: passwordAdmin,
+                periodoGeneral: periodoGeneral
+            }).then(() => {
+                alert('Periodo general actualizado y guardado con éxito.');
+            }).catch(err => {
+                alert('Error al guardar el periodo general: ' + err.message);
+            });
         }
 
         function guardarDiaUnico(tipo) {
@@ -1473,7 +1613,7 @@
             tbody.innerHTML = '';
             let filtrados = dataToRender;
             if (!esAdminGlobal && usuarioActual) {
-                filtrados = dataToRender.filter(r => r.area === usuarioActual.modulo || r.nombre === usuarioActual.nombre);
+                filtrados = dataToRender.filter(r => (usuarioActual.modulo && r.area === usuarioActual.modulo) || r.nombre === usuarioActual.nombre);
             }
 
             if (filtrados.length === 0) {
