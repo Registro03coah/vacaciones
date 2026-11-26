@@ -617,16 +617,16 @@
         <span>© 2026 Carrivers Desing. Todos los derechos reservados. | 03 Junta Distrital Ejecutiva - INE Coahuila</span>
     </footer>
 
-    <!-- MODAL OLVIDÉ MI CONTRASEÑA (RESTABLECIMIENTO POR CORREO INE) -->
+    <!-- MODAL OLVIDÉ MI CONTRASEÑA (SOLICITUD AL ADMINISTRADOR) -->
     <div class="modal fade" id="modalOlvidePassword" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header text-white py-2" style="background-color: var(--ine-primary);">
-                    <h6 class="modal-title"><i class="fa-solid fa-envelope-circle-check me-2"></i> Recuperar / Restablecer Contraseña</h6>
+                    <h6 class="modal-title"><i class="fa-solid fa-envelope-circle-check me-2"></i> Solicitar Recuperación de Contraseña</h6>
                     <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <p class="small text-muted mb-2">Ingresa tu <b>correo institucional INE</b> registrado en el directorio para restablecer tu contraseña:</p>
+                    <p class="small text-muted mb-2">Por seguridad, la contraseña no se muestra en pantalla. Ingresa tu <b>correo institucional INE</b> para enviar una solicitud al Administrador y recibir tu contraseña por <b>WhatsApp</b>:</p>
                     <div class="mb-2">
                         <label class="form-label small fw-bold">Correo Institucional INE</label>
                         <input type="email" class="form-control form-control-sm" id="txtCorreoRecuperacionIne" placeholder="nombre.apellido@ine.mx">
@@ -636,9 +636,22 @@
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
                     <button type="button" class="btn btn-sm text-white fw-bold" style="background-color: var(--ine-primary);" onclick="procesarRecuperacionPasswordIne()">
-                        <i class="fa-solid fa-rotate-right me-1"></i> Restablecer contraseña
+                        <i class="fa-solid fa-paper-plane me-1"></i> Enviar solicitud al Administrador
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL BUZÓN MENSAJES ADMINISTRADOR -->
+    <div class="modal fade" id="modalBuzonAdmin" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white py-2">
+                    <h6 class="modal-title"><i class="fa-solid fa-inbox me-2"></i> Buzón del Administrador — Solicitudes de Contraseña</h6>
+                    <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="containerBuzonAdminBody"></div>
             </div>
         </div>
     </div>
@@ -996,6 +1009,16 @@
             abrirModalCambiarPasswordUsuario();
         }
 
+        function limpiarTelefonoWhatsApp(tel) {
+            let digitos = String(tel || '').replace(/\D/g, '');
+            if (!digitos) return '';
+            if (digitos.length === 10) return '521' + digitos;
+            if (digitos.length === 12 && digitos.startsWith('52') && !digitos.startsWith('521')) {
+                return '521' + digitos.slice(2);
+            }
+            return digitos;
+        }
+
         function abrirModalOlvidePassword() {
             const inputCorreo = document.getElementById('txtCorreoRecuperacionIne');
             const alerta = document.getElementById('alertaRecuperacionPassword');
@@ -1036,22 +1059,29 @@
                 return;
             }
 
-            const passwordRestablecida = obtenerPasswordDefaultModulo(emp) || `MAC_${emp.modulo || '2026'}`;
-            emp.password = passwordRestablecida;
-            emp.passwordDefaultModulo = passwordRestablecida;
+            const fechaSolicitud = new Date().toLocaleString('es-MX', {
+                day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+
+            if (!Array.isArray(buzonAdmin)) buzonAdmin = [];
+            buzonAdmin.unshift({
+                id: Date.now(),
+                tipo: 'recuperacion_password',
+                nombre: emp.nombre,
+                modulo: emp.modulo || '',
+                correo: emp.correo || correoIngresado,
+                telefono: emp.telefono || '',
+                fecha: fechaSolicitud,
+                leido: false
+            });
 
             guardarEnFirebase();
-
-            const selectLogin = document.getElementById('loginNombreSelect');
-            if (selectLogin) selectLogin.value = emp.nombre;
-            const inputPassLogin = document.getElementById('loginPasswordInput');
-            if (inputPassLogin) inputPassLogin.value = passwordRestablecida;
+            actualizarContadorBuzonAdmin();
 
             alerta.className = 'alert alert-success py-2 small mb-0 mt-2';
             alerta.innerHTML = `
-                <i class="fa-solid fa-circle-check me-1"></i> Contraseña restablecida para <b>${emp.nombre}</b>.<br>
-                Tu contraseña temporal del módulo <b>${emp.modulo}</b> es: <code>${passwordRestablecida}</code><br>
-                <span class="text-muted">Al iniciar sesión podrás cambiarla por una personalizada.</span>
+                <i class="fa-solid fa-circle-check me-1"></i> <b>Solicitud enviada al Administrador.</b><br>
+                Se notificó que <b>${emp.nombre}</b> (<code>${emp.correo}</code>) solicita recuperar su contraseña. En breve recibirás un mensaje de <b>WhatsApp</b> a tu número registrado con tu contraseña actual.
             `;
         }
 
@@ -1238,6 +1268,7 @@
             actualizarEtiquetaPeriodoValido();
             actualizarPanelEstadisticasAdmin();
             actualizarBadgesFestivos();
+            actualizarContadorBuzonAdmin();
             renderTable();
         }
 
@@ -1294,6 +1325,7 @@
                     registros = data.registros || [];
                     restriccionesAdmin = data.restricciones || [];
                     notificacionesUsuarios = data.notificaciones || {};
+                    buzonAdmin = Array.isArray(data.buzonAdmin) ? data.buzonAdmin : [];
                     if (data.config) {
                         limiteDiasGlobal = data.config.limiteDias || 10;
                         document.getElementById('inputLimiteDiasGlobal').value = limiteDiasGlobal;
@@ -1316,10 +1348,12 @@
                     registros = [];
                     restriccionesAdmin = [];
                     notificacionesUsuarios = {};
+                    buzonAdmin = [];
                 }
                 actualizarEtiquetaPeriodoValido();
                 poblarSelectLogin();
                 restaurarSesionDesdeStorage();
+                actualizarContadorBuzonAdmin();
                 if (usuarioActual) {
                     const empActualizado = catalogoEmpleados.find(e => e.nombre === usuarioActual.nombre);
                     if (empActualizado) {
@@ -1344,6 +1378,7 @@
                 registros: registros,
                 restricciones: restriccionesAdmin,
                 notificaciones: notificacionesUsuarios,
+                buzonAdmin: buzonAdmin,
                 config: {
                     limiteDias: limiteDiasGlobal,
                     passwordAdmin: passwordAdmin,
@@ -1361,6 +1396,7 @@
                     registros = [];
                     restriccionesAdmin = [];
                     notificacionesUsuarios = {};
+                    buzonAdmin = [];
                     periodoGeneral = { inicio: "", fin: "" };
                     
                     db.ref('sistema_vacaciones').set({
@@ -1368,6 +1404,7 @@
                         registros: [],
                         restricciones: [],
                         notificaciones: {},
+                        buzonAdmin: [],
                         config: {
                             limiteDias: 10,
                             passwordAdmin: passwordAdmin,
@@ -1798,8 +1835,116 @@
         }
 
         // Buzón y Gestión Admin
-        function actualizarContadorBuzonAdmin() { document.getElementById('badgeBuzonAdminCount').textContent = buzonAdmin.length; }
-        function abrirBuzonInboxAdmin() {}
+        function actualizarContadorBuzonAdmin() {
+            const badge = document.getElementById('badgeBuzonAdminCount');
+            if (!badge) return;
+            const pendientes = Array.isArray(buzonAdmin) ? buzonAdmin.filter(item => !item.leido).length : 0;
+            badge.textContent = pendientes;
+        }
+
+        function renderBuzonAdminContenido() {
+            const container = document.getElementById('containerBuzonAdminBody');
+            if (!container) return;
+
+            if (!Array.isArray(buzonAdmin) || buzonAdmin.length === 0) {
+                container.innerHTML = `<div class="text-center text-muted py-4 small">No hay solicitudes de recuperación de contraseña pendientes.</div>`;
+                return;
+            }
+
+            let html = '';
+            buzonAdmin.forEach((sol, idx) => {
+                const emp = catalogoEmpleados.find(e =>
+                    String(e.correo || '').trim().toLowerCase() === String(sol.correo || '').trim().toLowerCase() ||
+                    e.nombre === sol.nombre
+                );
+                const passActual = emp ? (emp.password || 'Sin contraseña') : 'Usuario no encontrado en catálogo';
+                const telRegistrado = emp ? (emp.telefono || sol.telefono || '') : (sol.telefono || '');
+                const moduloEmp = emp ? (emp.modulo || sol.modulo || '') : (sol.modulo || '');
+
+                html += `
+                    <div class="card border mb-2 shadow-sm">
+                        <div class="card-body p-3">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                <div>
+                                    <div class="fw-bold text-dark"><i class="fa-solid fa-user-key me-1 text-danger"></i> ${sol.nombre} <span class="badge bg-secondary ms-1">Módulo ${moduloEmp}</span></div>
+                                    <div class="small text-muted">Correo INE: <b>${sol.correo}</b> · Teléfono: <b>${telRegistrado || 'Sin registrar'}</b> · ${sol.fecha || ''}</div>
+                                    <div class="small mt-1">Contraseña actual registrada: <code class="fs-6">${passActual}</code></div>
+                                </div>
+                                <div class="d-flex gap-1 flex-wrap">
+                                    <button class="btn btn-success btn-sm fw-bold" onclick="enviarPasswordActualPorWhatsApp(${idx})">
+                                        <i class="fa-brands fa-whatsapp me-1"></i> Enviar contraseña por WhatsApp
+                                    </button>
+                                    <button class="btn btn-outline-warning btn-sm text-dark fw-semibold" onclick="restablecerPasswordModuloDesdeAdmin(${idx})" title="Restablecer a clave por defecto del módulo">
+                                        <i class="fa-solid fa-rotate-left me-1"></i> Resetear clave
+                                    </button>
+                                    <button class="btn btn-outline-danger btn-sm" onclick="eliminarSolicitudBuzonAdmin(${idx})" title="Eliminar notificación">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function abrirBuzonInboxAdmin() {
+            if (Array.isArray(buzonAdmin) && buzonAdmin.some(item => !item.leido)) {
+                buzonAdmin.forEach(item => { item.leido = true; });
+                guardarEnFirebase();
+                actualizarContadorBuzonAdmin();
+            }
+            renderBuzonAdminContenido();
+            new bootstrap.Modal(document.getElementById('modalBuzonAdmin')).show();
+        }
+
+        function enviarPasswordActualPorWhatsApp(idx) {
+            const sol = buzonAdmin[idx];
+            if (!sol) return;
+            const emp = catalogoEmpleados.find(e =>
+                String(e.correo || '').trim().toLowerCase() === String(sol.correo || '').trim().toLowerCase() ||
+                e.nombre === sol.nombre
+            );
+            if (!emp) {
+                alert('No se encontró el registro de este usuario en el catálogo de personal.');
+                return;
+            }
+            const telLimpio = limpiarTelefonoWhatsApp(emp.telefono || sol.telefono);
+            if (!telLimpio) {
+                alert(`El empleado ${emp.nombre} no tiene un número de celular registrado en el directorio.`);
+                return;
+            }
+
+            const mensaje = `Hola *${emp.nombre}*, en atención a tu solicitud de recuperación desde el correo *${emp.correo}*, tu contraseña actual para el Sistema de Vacaciones INE (Módulo ${emp.modulo}) es: *${emp.password}*`;
+            window.open(`https://api.whatsapp.com/send?phone=${telLimpio}&text=${encodeURIComponent(mensaje)}`, '_blank');
+        }
+
+        function restablecerPasswordModuloDesdeAdmin(idx) {
+            const sol = buzonAdmin[idx];
+            if (!sol) return;
+            const emp = catalogoEmpleados.find(e =>
+                String(e.correo || '').trim().toLowerCase() === String(sol.correo || '').trim().toLowerCase() ||
+                e.nombre === sol.nombre
+            );
+            if (!emp) {
+                alert('No se encontró el usuario en el directorio.');
+                return;
+            }
+            const claveDefault = obtenerPasswordDefaultModulo(emp) || `MAC_${emp.modulo || '2026'}`;
+            emp.password = claveDefault;
+            emp.passwordDefaultModulo = claveDefault;
+            guardarEnFirebase();
+            renderBuzonAdminContenido();
+            alert(`Contraseña restablecida a "${claveDefault}" para ${emp.nombre}. Ahora puedes enviársela por WhatsApp.`);
+        }
+
+        function eliminarSolicitudBuzonAdmin(idx) {
+            buzonAdmin.splice(idx, 1);
+            guardarEnFirebase();
+            actualizarContadorBuzonAdmin();
+            renderBuzonAdminContenido();
+        }
 
         function verificarPasswordAdmin() {
             if (document.getElementById('adminPasswordInput').value === passwordAdmin) {
