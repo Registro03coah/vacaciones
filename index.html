@@ -898,6 +898,8 @@
                     if (data.config) {
                         limiteDiasGlobal = data.config.limiteDias || 10;
                         document.getElementById('inputLimiteDiasGlobal').value = limiteDiasGlobal;
+                        document.getElementById('lblLimiteDias').textContent = limiteDiasGlobal;
+                        document.getElementById('lblTotalDiasMax').textContent = limiteDiasGlobal;
                         if (data.config.passwordAdmin) {
                             passwordAdmin = data.config.passwordAdmin;
                         }
@@ -1349,6 +1351,9 @@
 
         function guardarLimiteDiasGlobal() {
             limiteDiasGlobal = parseInt(document.getElementById('inputLimiteDiasGlobal').value) || 10;
+            document.getElementById('lblLimiteDias').textContent = limiteDiasGlobal;
+            document.getElementById('lblTotalDiasMax').textContent = limiteDiasGlobal;
+            recalcularTotalDiasSolicitud();
             guardarEnFirebase();
             alert(`Límite actualizado a ${limiteDiasGlobal} días.`);
         }
