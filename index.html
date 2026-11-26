@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Calendarización de Vacaciones - INE Modulos Distrito 03</title>
+    <title>Calendarización de Vacaciones - Registro Federal de Electores Distrito 03</title>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome Icons -->
@@ -234,6 +234,7 @@
             body * { visibility: hidden; }
             #printableLetter, #printableLetter *, #printableReporteGeneral, #printableReporteGeneral *, #printableHistorialPersonal, #printableHistorialPersonal * { visibility: visible; }
             #printableLetter, #printableReporteGeneral, #printableHistorialPersonal { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 15px; background: white; }
+            .d-print-none { display: none !important; }
         }
     </style>
 </head>
@@ -789,7 +790,7 @@
                     <h6 class="modal-title"><i class="fa-solid fa-file-pdf me-2"></i> Carta Oficial de Vacaciones</h6>
                     <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body p-4" id="printableLetter" style="background: white; font-family: 'Times New Roman', Times, serif; color: #000; font-size: 11pt;"></div>
+                <div class="modal-body p-4" id="printableLetter" contenteditable="true" style="background: white; font-family: 'Times New Roman', Times, serif; color: #000; font-size: 11pt; outline: none;"></div>
                 <div class="modal-footer py-1 justify-content-between">
                     <div>
                         <button type="button" class="btn btn-success btn-sm" onclick="enviarWhatsAppSolicitud()"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</button>
@@ -895,6 +896,19 @@
                 current.setDate(current.getDate() + 1);
             }
             return count;
+        }
+
+        function obtenerSiguienteDiaHabil(fechaFinStr) {
+            if (!fechaFinStr) return "";
+            let d = new Date(fechaFinStr + 'T00:00:00');
+            d.setDate(d.getDate() + 1);
+            while (d.getDay() === 0 || d.getDay() === 6) {
+                d.setDate(d.getDate() + 1);
+            }
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${dd}-${mm}-${yyyy}`;
         }
 
         function poblarMesesCalendarioPermitidos() {
@@ -1424,12 +1438,19 @@
 
             if (totalDias !== limiteDiasGlobal) { alert(`Debe completar exactamente ${limiteDiasGlobal} días.`); return; }
 
-            let periodosTextoHtml = '', periodosMsgWhatsApp = '';
+            let filasTablaCartaHtml = '', periodosMsgWhatsApp = '';
 
             restriccionesAdmin.forEach(r => {
                 if (r.tipo === 'Obligatorio' && usuarioActual.modulo !== 'Oficina') {
                     let habilesOblig = calcularDiasHabiles(r.del, r.al);
-                    periodosTextoHtml += `<li>Periodo: Del <b>${formatearFechaDDMMYYYY(r.del)}</b> al <b>${formatearFechaDDMMYYYY(r.al)}</b> (${habilesOblig} días)</li>`;
+                    filasTablaCartaHtml += `
+                        <tr>
+                            <td style="padding: 6px; border: 1px solid #000;">Periodo Institucional</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(r.del)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(r.al)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${habilesOblig} días</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${obtenerSiguienteDiaHabil(r.al)}</td>
+                        </tr>`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
                         mac: usuarioActual.mac, nombre, area: modulo, anio: "2026", periodo: "PERIODO INSTITUCIONAL",
@@ -1443,7 +1464,14 @@
                 const del = f.querySelector('.fecha-del').value, al = f.querySelector('.fecha-al').value;
                 if (del && al) {
                     let habiles = calcularDiasHabiles(del, al);
-                    periodosTextoHtml += `<li>Periodo ${idx + 1}: Del <b>${formatearFechaDDMMYYYY(del)}</b> al <b>${formatearFechaDDMMYYYY(al)}</b> (${habiles} días)</li>`;
+                    filasTablaCartaHtml += `
+                        <tr>
+                            <td style="padding: 6px; border: 1px solid #000;">Periodo ${idx + 1}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(del)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(al)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${habiles} días</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${obtenerSiguienteDiaHabil(al)}</td>
+                        </tr>`;
                     periodosMsgWhatsApp += `\n- Periodo ${idx + 1}: ${formatearFechaDDMMYYYY(del)} al ${formatearFechaDDMMYYYY(al)}`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
@@ -1461,20 +1489,68 @@
 
             const fechaHoy = new Date().toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
             document.getElementById('printableLetter').innerHTML = `
-                <div class="text-end mb-3">Monclova, Coahuila, a ${fechaHoy}.</div>
-                <div class="mb-3">
-                    <b>C. VOCAL DEL REGISTRO FEDERAL DE ELECTORES</b><br>
-                    <b>03 JUNTA DISTRITAL EJECUTIVA EN COAHUILA</b><br>
-                    <b>PRESENTE.</b>
+                <div class="alert alert-light border py-1 px-2 small text-muted d-print-none mb-3">
+                    <i class="fa-solid fa-pen-to-square me-1"></i> Puedes hacer clic sobre el texto de la carta para ajustarlo antes de imprimir.
                 </div>
-                <p style="text-align: justify; line-height: 1.5;">
-                    El que suscribe, <b>${nombre}</b>, con puesto de <b>${puesto}</b> adscrito/a al Módulo <b>${modulo}</b>, solicito la autorización de mis <b>${limiteDiasGlobal} días hábiles de vacaciones</b> correspondientes al ejercicio 2026:
+
+                <div style="border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 16px;">
+                    <div style="font-weight: bold; font-size: 12pt; letter-spacing: 0.5px;">INSTITUTO NACIONAL ELECTORAL</div>
+                    <div style="font-size: 10pt;">03 Junta Distrital Ejecutiva en el Estado de Coahuila</div>
+                    <div style="font-size: 10pt;">Vocalía del Registro Federal de Electores</div>
+                </div>
+
+                <div class="text-end mb-3" style="line-height: 1.4;">
+                    Monclova, Coahuila, a ${fechaHoy}.<br>
+                    <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional 2026.
+                </div>
+
+                <div class="mb-3" style="line-height: 1.4;">
+                    <b>MTRO. IVÁN CHÁVEZ HIDALGO</b><br>
+                    <b>VOCAL DEL REGISTRO FEDERAL DE ELECTORES</b><br>
+                    <b>03 JUNTA DISTRITAL EJECUTIVA EN COAHUILA</b><br>
+                    <b>P R E S E N T E.</b>
+                </div>
+
+                <p style="text-align: justify; line-height: 1.55;">
+                    Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, quien se desempeña con el puesto de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi periodo vacacional del ejercicio <b>2026</b>, conforme al siguiente desglose:
                 </p>
-                <ul class="mb-3">${periodosTextoHtml}</ul>
-                <div class="text-center mt-5">
-                    <b>ATENTAMENTE</b><br><br><br>
-                    __________________________________________________<br>
-                    <b>${nombre}</b><br>${puesto}
+
+                <table style="width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 10pt;">
+                    <thead>
+                        <tr style="background-color: #f1f5f9;">
+                            <th style="padding: 6px; border: 1px solid #000; text-align: left;">Periodo</th>
+                            <th style="padding: 6px; border: 1px solid #000; text-align: center;">Del día</th>
+                            <th style="padding: 6px; border: 1px solid #000; text-align: center;">Al día</th>
+                            <th style="padding: 6px; border: 1px solid #000; text-align: center;">Días hábiles</th>
+                            <th style="padding: 6px; border: 1px solid #000; text-align: center;">Reincorporación</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${filasTablaCartaHtml}
+                    </tbody>
+                </table>
+
+                <p style="text-align: justify; line-height: 1.55;">
+                    Asimismo, hago de su conocimiento que las actividades y pendientes del módulo a mi cargo quedan debidamente organizados y coordinados con el personal del mismo, garantizando la continuidad en la atención ciudadana durante mi ausencia.
+                </p>
+
+                <p style="text-align: justify; line-height: 1.55;">
+                    Agradeciendo de antemano las atenciones brindadas a la presente solicitud, quedo a sus apreciables órdenes.
+                </p>
+
+                <div style="display: flex; justify-content: space-between; margin-top: 48px; text-align: center; gap: 20px;">
+                    <div style="flex: 1;">
+                        <b>A T E N T A M E N T E</b><br><br><br>
+                        ____________________________________<br>
+                        <b>C. ${nombre}</b><br>
+                        ${puesto} – MAC ${modulo}
+                    </div>
+                    <div style="flex: 1;">
+                        <b>Vo. Bo. / AUTORIZA</b><br><br><br>
+                        ____________________________________<br>
+                        <b>Mtro. Iván Chávez Hidalgo</b><br>
+                        Vocal del Registro Federal de Electores
+                    </div>
                 </div>
             `;
             new bootstrap.Modal(document.getElementById('modalCartaOficial')).show();
