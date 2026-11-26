@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Calendarización de Vacaciones - Registro Federal de Electores Distrito 03</title>
+    <title>Calendarización de Vacaciones - INE Modulos Distrito 03</title>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome Icons -->
@@ -251,7 +251,7 @@
             <span class="badge bg-secondary shadow-sm" style="font-size: 0.7rem; font-weight: 600;">Versión 11.0</span>
             <span id="firebaseStatusBadge" class="badge bg-danger shadow-sm" style="font-size: 0.7rem; font-weight: 600;">● Offline</span>
         </div>
-        <h1><i class="fa-solid fa-calendar-days me-2"></i> Calendarización de Vacaciones - VRFE INE Coahuila</h1>
+        <h1><i class="fa-solid fa-calendar-days me-2"></i> Calendarización de Vacaciones - INE Coahuila</h1>
         <p class="mb-0">03 Junta Distrital Ejecutiva - Módulos de Atención Ciudadana | Carrivers Desing</p>
     </div>
 
@@ -611,6 +611,28 @@
         <span>© 2026 Carrivers Desing. Todos los derechos reservados. | 03 Junta Distrital Ejecutiva - INE Coahuila</span>
     </footer>
 
+    <!-- MODAL RECORDATORIO CAMBIO DE CONTRASEÑA POR DEFECTO -->
+    <div class="modal fade" id="modalRecordatorioPassword" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-warning">
+                <div class="modal-header bg-warning text-dark py-2">
+                    <h6 class="modal-title fw-bold"><i class="fa-solid fa-shield-exclamation me-2"></i> Recordatorio de Seguridad</h6>
+                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">Aún estás utilizando la <b>contraseña por defecto del módulo <span id="lblModuloRecordatorioPass"></span></b>.</p>
+                    <p class="text-muted small mb-0">Por seguridad, te recomendamos cambiar tu contraseña actual. Una vez que la cambies, este aviso dejará de mostrarse al iniciar sesión.</p>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Recordar después</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="irACambiarPasswordDesdeRecordatorio()">
+                        <i class="fa-solid fa-key me-1"></i> Cambiar contraseña ahora
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL VENTANA FLOTANTE FECHAS FUERA DEL PERIODO AUTORIZADO -->
     <div class="modal fade" id="modalRangoNoPermitido" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
@@ -860,6 +882,7 @@
         let usuarioActual = null;
         let esAdminGlobal = false;
         let sesionRestauradaEnCarga = false;
+        let recordatorioMostradoEnSesion = false;
         let limiteDiasGlobal = 10;
 
         let catalogoEmpleados = [];
@@ -909,6 +932,36 @@
             const mm = String(d.getMonth() + 1).padStart(2, '0');
             const dd = String(d.getDate()).padStart(2, '0');
             return `${dd}-${mm}-${yyyy}`;
+        }
+
+        function obtenerPasswordDefaultModulo(emp) {
+            if (!emp) return "";
+            if (emp.passwordDefaultModulo) return emp.passwordDefaultModulo;
+            const mod = String(emp.modulo || "").trim();
+            return mod ? `MAC_${mod}` : "";
+        }
+
+        function tienePasswordDefaultModulo(emp) {
+            if (!emp) return false;
+            const passActual = String(emp.password || "");
+            const passDefault = obtenerPasswordDefaultModulo(emp);
+            return Boolean(passDefault && passActual === passDefault);
+        }
+
+        function evaluarRecordatorioPasswordUsuario(emp) {
+            if (!emp || recordatorioMostradoEnSesion) return;
+            if (tienePasswordDefaultModulo(emp)) {
+                recordatorioMostradoEnSesion = true;
+                document.getElementById('lblModuloRecordatorioPass').textContent = emp.modulo || "";
+                new bootstrap.Modal(document.getElementById('modalRecordatorioPassword')).show();
+            }
+        }
+
+        function irACambiarPasswordDesdeRecordatorio() {
+            const modalRecEl = document.getElementById('modalRecordatorioPassword');
+            const inst = bootstrap.Modal.getInstance(modalRecEl);
+            if (inst) inst.hide();
+            abrirModalCambiarPasswordUsuario();
         }
 
         function poblarMesesCalendarioPermitidos() {
@@ -1071,6 +1124,7 @@
             if (!esRehidratacion) {
                 cargarPeriodosObligatoriosAutomaticos();
             }
+            evaluarRecordatorioPasswordUsuario(emp);
         }
 
         function activarVistaAdminAutenticado(esRehidratacion = false) {
@@ -1142,7 +1196,10 @@
             db.ref('sistema_vacaciones').on('value', (snapshot) => {
                 const data = snapshot.val();
                 if (data) {
-                    catalogoEmpleados = data.empleados || [];
+                    catalogoEmpleados = (data.empleados || []).map(emp => ({
+                        ...emp,
+                        passwordDefaultModulo: emp.passwordDefaultModulo || emp.password || (emp.modulo ? `MAC_${emp.modulo}` : "")
+                    }));
                     registros = data.registros || [];
                     restriccionesAdmin = data.restricciones || [];
                     notificacionesUsuarios = data.notificaciones || {};
@@ -1176,10 +1233,12 @@
                     const empActualizado = catalogoEmpleados.find(e => e.nombre === usuarioActual.nombre);
                     if (empActualizado) {
                         usuarioActual = empActualizado;
+                        guardarSesionEnStorage('empleado', empActualizado);
                         document.getElementById('lblModuloUsuarioContexto').textContent = `Módulo / Área: ${empActualizado.modulo || ''}`;
                         document.getElementById('solModulo').value = empActualizado.modulo || '';
                         document.getElementById('solPuesto').value = empActualizado.puesto || '';
                         document.getElementById('lblFiltroVistaActiva').textContent = `Vista filtrada (Módulo ${empActualizado.modulo || ''})`;
+                        evaluarRecordatorioPasswordUsuario(empActualizado);
                     }
                     actualizarContadorBuzonUsuario();
                     recalcularTotalDiasSolicitud();
@@ -1254,6 +1313,7 @@
             if (!emp || pass !== emp.password) { alert('Contraseña incorrecta.'); return; }
 
             sesionRestauradaEnCarga = true;
+            recordatorioMostradoEnSesion = false;
             guardarSesionEnStorage('empleado', emp);
             activarVistaEmpleado(emp, false);
         }
@@ -1279,6 +1339,7 @@
         function cerrarSesion() {
             limpiarSesionEnStorage();
             sesionRestauradaEnCarga = false;
+            recordatorioMostradoEnSesion = false;
             usuarioActual = null;
             esAdminGlobal = false;
             document.getElementById('mainAppContainer').classList.add('d-none');
@@ -1289,6 +1350,7 @@
         function cerrarSesionAdmin() {
             limpiarSesionEnStorage();
             sesionRestauradaEnCarga = false;
+            recordatorioMostradoEnSesion = false;
             document.getElementById('adminPanelBox').classList.add('d-none');
             document.getElementById('adminLoginBox').classList.remove('d-none');
             document.getElementById('adminPasswordInput').value = '';
@@ -1627,8 +1689,17 @@
             let nuevo = document.getElementById('txtNuevoPasswordUser').value;
             if (!nuevo) { alert('Contraseña inválida'); return; }
             usuarioActual.password = nuevo;
+            if (!usuarioActual.passwordDefaultModulo) {
+                usuarioActual.passwordDefaultModulo = usuarioActual.modulo ? `MAC_${usuarioActual.modulo}` : "";
+            }
             let emp = catalogoEmpleados.find(e => e.nombre === usuarioActual.nombre);
-            if(emp) emp.password = nuevo;
+            if (emp) {
+                emp.password = nuevo;
+                if (!emp.passwordDefaultModulo) {
+                    emp.passwordDefaultModulo = emp.modulo ? `MAC_${emp.modulo}` : "";
+                }
+            }
+            guardarSesionEnStorage('empleado', usuarioActual);
             guardarEnFirebase();
             alert('Contraseña actualizada con éxito.');
             bootstrap.Modal.getInstance(document.getElementById('modalCambiarPasswordUser')).hide();
@@ -1955,8 +2026,19 @@
             const password = document.getElementById('empPasswordInput').value;
 
             if (!nombre || !mac || !modulo || !puesto || !correo || !telefono || !password) { alert('Complete todos los campos'); return; }
-            if (idx === -1) catalogoEmpleados.push({ nombre, mac, modulo, puesto, correo, telefono, password });
-            else catalogoEmpleados[idx] = { nombre, mac, modulo, puesto, correo, telefono, password };
+            if (idx === -1) {
+                catalogoEmpleados.push({
+                    nombre, mac, modulo, puesto, correo, telefono, password,
+                    passwordDefaultModulo: password
+                });
+            } else {
+                const anterior = catalogoEmpleados[idx] || {};
+                const moduloCambio = anterior.modulo !== modulo;
+                catalogoEmpleados[idx] = {
+                    nombre, mac, modulo, puesto, correo, telefono, password,
+                    passwordDefaultModulo: moduloCambio ? password : (anterior.passwordDefaultModulo || password)
+                };
+            }
             
             guardarEnFirebase();
             document.getElementById('cardFormPersonal').classList.add('d-none');
@@ -1991,7 +2073,11 @@
                 for (let i = 1; i < lines.length; i++) {
                     let cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
                     if (cols.length >= 7 && cols[1]) {
-                        nuevos.push({ mac: cols[0], nombre: cols[1], modulo: cols[2], puesto: cols[3], correo: cols[4], telefono: cols[5], password: cols[6] });
+                        nuevos.push({
+                            mac: cols[0], nombre: cols[1], modulo: cols[2], puesto: cols[3],
+                            correo: cols[4], telefono: cols[5], password: cols[6],
+                            passwordDefaultModulo: cols[6]
+                        });
                     }
                 }
                 if (nuevos.length > 0) {
