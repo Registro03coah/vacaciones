@@ -635,7 +635,7 @@
                 </div>
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
-                    <button type="button" class="btn btn-sm text-white fw-bold" style="background-color: var(--ine-primary);" onclick="procesarRecuperacionPasswordIne()">
+                    <button type="button" class="btn btn-sm text-white fw-bold" id="btnEnviarSolicitudRecuperacion" style="background-color: var(--ine-primary);" onclick="procesarRecuperacionPasswordIne()">
                         <i class="fa-solid fa-paper-plane me-1"></i> Enviar solicitud al Administrador
                     </button>
                 </div>
@@ -678,12 +678,12 @@
         </div>
     </div>
 
-    <!-- MODAL VENTANA FLOTANTE FECHAS FUERA DEL PERIODO AUTORIZADO -->
+    <!-- MODAL VENTANA FLOTANTE FECHAS FUERA DEL PERIODO AUTORIZADO O CUPO LLENO -->
     <div class="modal fade" id="modalRangoNoPermitido" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-danger">
                 <div class="modal-header bg-danger text-white py-2">
-                    <h6 class="modal-title"><i class="fa-solid fa-calendar-xmark me-2"></i> Fecha Fuera del Periodo Autorizado</h6>
+                    <h6 class="modal-title"><i class="fa-solid fa-calendar-xmark me-2"></i> Restricción de Fechas</h6>
                     <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -918,6 +918,7 @@
         const db = firebase.database();
 
         const SESSION_STORAGE_KEY = "sesion_vacaciones_ine_d03";
+        const MAX_PERSONAS_POR_MODULO_DIA = 2;
         const MESES_NOMBRES = [
             "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
             "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
@@ -937,6 +938,7 @@
         let notificacionesUsuarios = {};
         let buzonAdmin = [];
         let ultimoTextoNotificacionWhatsApp = "";
+        let timerCierreRecuperacionPass = null;
 
         const colorPalette = ["#d91438", "#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2"];
 
@@ -979,6 +981,79 @@
             return `${dd}-${mm}-${yyyy}`;
         }
 
+        function esPersonalDeOficina(empOrReg) {
+            if (!empOrReg) return false;
+            const puesto = String(empOrReg.puesto || '').trim().toLowerCase();
+            const modulo = String(empOrReg.modulo || empOrReg.area || '').trim().toLowerCase();
+            return puesto === 'oficina' || modulo === 'oficina';
+        }
+
+        function obtenerFechasHabilesEnRango(delStr, alStr) {
+            const dias = [];
+            if (!delStr || !alStr || delStr > alStr) return dias;
+            let cur = new Date(delStr + 'T00:00:00');
+            const end = new Date(alStr + 'T00:00:00');
+            while (cur <= end) {
+                const dow = cur.getDay();
+                if (dow !== 0 && dow !== 6) {
+                    const yyyy = cur.getFullYear();
+                    const mm = String(cur.getMonth() + 1).padStart(2, '0');
+                    const dd = String(cur.getDate()).padStart(2, '0');
+                    dias.push(`${yyyy}-${mm}-${dd}`);
+                }
+                cur.setDate(cur.getDate() + 1);
+            }
+            return dias;
+        }
+
+        function validarCupoModuloPorFechas(delStr, alStr, empSolicitante) {
+            if (!empSolicitante || !delStr || !alStr || delStr > alStr) {
+                return { valido: true, mensaje: "" };
+            }
+            // El personal de oficina no entra en la restricción de máximo 2 personas por módulo
+            if (esPersonalDeOficina(empSolicitante)) {
+                return { valido: true, mensaje: "" };
+            }
+
+            const moduloSolicitante = String(empSolicitante.modulo || '').trim();
+            if (!moduloSolicitante) {
+                return { valido: true, mensaje: "" };
+            }
+
+            const diasHabilesSolicitados = obtenerFechasHabilesEnRango(delStr, alStr);
+            const diasSaturados = [];
+
+            diasHabilesSolicitados.forEach(fechaIso => {
+                const personasDelModuloEnDia = new Set();
+
+                registros.forEach(reg => {
+                    if (!reg || reg.estado === 'Cancelado' || reg.mac === 'INST') return;
+                    if (String(reg.area || '').trim() !== moduloSolicitante) return;
+                    if (reg.nombre === empSolicitante.nombre) return;
+
+                    const empReg = catalogoEmpleados.find(e => e.nombre === reg.nombre);
+                    if (esPersonalDeOficina(empReg || reg)) return;
+
+                    if (reg.delDia && reg.alDia && fechaIso >= reg.delDia && fechaIso <= reg.alDia) {
+                        personasDelModuloEnDia.add(reg.nombre);
+                    }
+                });
+
+                if (personasDelModuloEnDia.size >= MAX_PERSONAS_POR_MODULO_DIA) {
+                    diasSaturados.push(formatearFechaDDMMYYYY(fechaIso));
+                }
+            });
+
+            if (diasSaturados.length > 0) {
+                return {
+                    valido: false,
+                    mensaje: `En el módulo ${moduloSolicitante} ya hay ${MAX_PERSONAS_POR_MODULO_DIA} personas registradas en: ${diasSaturados.join(', ')}. Máximo ${MAX_PERSONAS_POR_MODULO_DIA} personas por módulo el mismo día.`
+                };
+            }
+
+            return { valido: true, mensaje: "" };
+        }
+
         function obtenerPasswordDefaultModulo(emp) {
             if (!emp) return "";
             if (emp.passwordDefaultModulo) return emp.passwordDefaultModulo;
@@ -1019,10 +1094,25 @@
             return digitos;
         }
 
+        function resetearBotonRecuperacionPassword() {
+            const btnEnviar = document.getElementById('btnEnviarSolicitudRecuperacion');
+            if (!btnEnviar) return;
+            btnEnviar.disabled = false;
+            btnEnviar.classList.remove('d-none');
+            btnEnviar.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i> Enviar solicitud al Administrador';
+        }
+
         function abrirModalOlvidePassword() {
+            if (timerCierreRecuperacionPass) {
+                clearTimeout(timerCierreRecuperacionPass);
+                timerCierreRecuperacionPass = null;
+            }
+            resetearBotonRecuperacionPassword();
+
             const inputCorreo = document.getElementById('txtCorreoRecuperacionIne');
             const alerta = document.getElementById('alertaRecuperacionPassword');
             inputCorreo.value = '';
+            inputCorreo.disabled = false;
             alerta.className = 'alert py-2 small d-none mb-0 mt-2';
             alerta.innerHTML = '';
 
@@ -1037,6 +1127,9 @@
         }
 
         function procesarRecuperacionPasswordIne() {
+            const btnEnviar = document.getElementById('btnEnviarSolicitudRecuperacion');
+            if (btnEnviar && btnEnviar.disabled) return;
+
             const correoIngresado = document.getElementById('txtCorreoRecuperacionIne').value.trim().toLowerCase();
             const alerta = document.getElementById('alertaRecuperacionPassword');
 
@@ -1078,11 +1171,28 @@
             guardarEnFirebase();
             actualizarContadorBuzonAdmin();
 
+            const inputCorreo = document.getElementById('txtCorreoRecuperacionIne');
+            if (inputCorreo) inputCorreo.disabled = true;
+
+            if (btnEnviar) {
+                btnEnviar.disabled = true;
+                btnEnviar.classList.add('d-none');
+            }
+
             alerta.className = 'alert alert-success py-2 small mb-0 mt-2';
             alerta.innerHTML = `
                 <i class="fa-solid fa-circle-check me-1"></i> <b>Solicitud enviada al Administrador.</b><br>
-                Se notificó que <b>${emp.nombre}</b> (<code>${emp.correo}</code>) solicita recuperar su contraseña. En breve recibirás un mensaje de <b>WhatsApp</b> a tu número registrado con tu contraseña actual.
+                Se notificó que <b>${emp.nombre}</b> (<code>${emp.correo}</code>) solicita recuperar su contraseña. Esta ventana se cerrará en un momento.
             `;
+
+            if (timerCierreRecuperacionPass) clearTimeout(timerCierreRecuperacionPass);
+            timerCierreRecuperacionPass = setTimeout(() => {
+                const modalEl = document.getElementById('modalOlvidePassword');
+                const inst = bootstrap.Modal.getInstance(modalEl);
+                if (inst) inst.hide();
+                resetearBotonRecuperacionPassword();
+                if (inputCorreo) inputCorreo.disabled = false;
+            }, 1600);
         }
 
         function poblarMesesCalendarioPermitidos() {
@@ -1191,6 +1301,15 @@
                     recalcularTotalDiasSolicitud();
                     mostrarVentanaRangoNoPermitido("La fecha inicial no puede ser mayor que la fecha final del periodo.");
                     return;
+                }
+                if (delVal && alVal && usuarioActual) {
+                    const cupoCheck = validarCupoModuloPorFechas(delVal, alVal, usuarioActual);
+                    if (!cupoCheck.valido) {
+                        inputEl.value = "";
+                        recalcularTotalDiasSolicitud();
+                        mostrarVentanaRangoNoPermitido(cupoCheck.mensaje);
+                        return;
+                    }
                 }
             }
             recalcularTotalDiasSolicitud();
@@ -1528,7 +1647,7 @@
             const container = document.getElementById('containerRangosFechas');
             container.innerHTML = '';
             restriccionesAdmin.forEach(r => {
-                if (r.tipo === 'Obligatorio' && usuarioActual && usuarioActual.modulo !== 'Oficina') {
+                if (r.tipo === 'Obligatorio' && usuarioActual && !esPersonalDeOficina(usuarioActual)) {
                     container.innerHTML += `
                         <div class="row g-2 align-items-center mb-2">
                             <div class="col-5"><input type="date" class="form-control form-control-sm" value="${r.del}" readonly></div>
@@ -1572,7 +1691,7 @@
             let errorMsg = "";
 
             restriccionesAdmin.forEach(r => {
-                if (r.tipo === 'Obligatorio' && usuarioActual && usuarioActual.modulo !== 'Oficina') {
+                if (r.tipo === 'Obligatorio' && usuarioActual && !esPersonalDeOficina(usuarioActual)) {
                     total += calcularDiasHabiles(r.del, r.al);
                 }
             });
@@ -1594,6 +1713,12 @@
                             if (!(dEnd < rStart || dStart > rEnd)) errorMsg = `Incluye día inhábil (${r.desc}).`;
                         }
                     });
+                    if (!errorMsg && usuarioActual) {
+                        const cupoCheck = validarCupoModuloPorFechas(del, al, usuarioActual);
+                        if (!cupoCheck.valido) {
+                            errorMsg = cupoCheck.mensaje;
+                        }
+                    }
                     total += calcularDiasHabiles(del, al);
                 }
             });
@@ -1632,7 +1757,7 @@
             let filasTablaCartaHtml = '', periodosMsgWhatsApp = '';
 
             restriccionesAdmin.forEach(r => {
-                if (r.tipo === 'Obligatorio' && usuarioActual.modulo !== 'Oficina') {
+                if (r.tipo === 'Obligatorio' && !esPersonalDeOficina(usuarioActual)) {
                     let habilesOblig = calcularDiasHabiles(r.del, r.al);
                     filasTablaCartaHtml += `
                         <tr>
@@ -1644,7 +1769,7 @@
                         </tr>`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
-                        mac: usuarioActual.mac, nombre, area: modulo, anio: "2026", periodo: "PERIODO INSTITUCIONAL",
+                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: "2026", periodo: "PERIODO INSTITUCIONAL",
                         delDia: r.del, alDia: r.al, estado: "Solicitado", motivo: ""
                     });
                 }
@@ -1666,7 +1791,7 @@
                     periodosMsgWhatsApp += `\n- Periodo ${idx + 1}: ${formatearFechaDDMMYYYY(del)} al ${formatearFechaDDMMYYYY(al)}`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
-                        mac: usuarioActual.mac, nombre, area: modulo, anio: "2026", periodo: `PERIODO ${idx + 1}`,
+                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: "2026", periodo: `PERIODO ${idx + 1}`,
                         delDia: del, alDia: al, estado: "Solicitado", motivo: ""
                     });
                 }
