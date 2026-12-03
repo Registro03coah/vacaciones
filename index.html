@@ -384,6 +384,8 @@
                                         
                                         <div id="containerRangosFechas"></div>
 
+                                        <div id="panelDisponibilidadModulo" class="p-2 mb-3 rounded border bg-light small"></div>
+
                                         <div class="d-flex justify-content-between align-items-center mb-3">
                                             <button type="button" class="btn btn-outline-danger btn-sm" id="btnAgregarRango" onclick="agregarFilaRango()">
                                                 <i class="fa-solid fa-plus me-1"></i> Agregar periodo descontinuo
@@ -1006,11 +1008,30 @@
             return dias;
         }
 
+        function obtenerOcupacionModuloEnFecha(fechaIso, moduloStr, nombreExcluir = "") {
+            const moduloLimpio = String(moduloStr || '').trim();
+            if (!fechaIso || !moduloLimpio) return [];
+
+            const personas = new Set();
+            registros.forEach(reg => {
+                if (!reg || reg.estado === 'Cancelado' || reg.mac === 'INST') return;
+                if (String(reg.area || '').trim() !== moduloLimpio) return;
+                if (nombreExcluir && reg.nombre === nombreExcluir) return;
+
+                const empReg = catalogoEmpleados.find(e => e.nombre === reg.nombre);
+                if (esPersonalDeOficina(empReg || reg)) return;
+
+                if (reg.delDia && reg.alDia && fechaIso >= reg.delDia && fechaIso <= reg.alDia) {
+                    personas.add(reg.nombre);
+                }
+            });
+            return Array.from(personas);
+        }
+
         function validarCupoModuloPorFechas(delStr, alStr, empSolicitante) {
             if (!empSolicitante || !delStr || !alStr || delStr > alStr) {
                 return { valido: true, mensaje: "" };
             }
-            // El personal de oficina no entra en la restricción de máximo 2 personas por módulo
             if (esPersonalDeOficina(empSolicitante)) {
                 return { valido: true, mensaje: "" };
             }
@@ -1024,22 +1045,8 @@
             const diasSaturados = [];
 
             diasHabilesSolicitados.forEach(fechaIso => {
-                const personasDelModuloEnDia = new Set();
-
-                registros.forEach(reg => {
-                    if (!reg || reg.estado === 'Cancelado' || reg.mac === 'INST') return;
-                    if (String(reg.area || '').trim() !== moduloSolicitante) return;
-                    if (reg.nombre === empSolicitante.nombre) return;
-
-                    const empReg = catalogoEmpleados.find(e => e.nombre === reg.nombre);
-                    if (esPersonalDeOficina(empReg || reg)) return;
-
-                    if (reg.delDia && reg.alDia && fechaIso >= reg.delDia && fechaIso <= reg.alDia) {
-                        personasDelModuloEnDia.add(reg.nombre);
-                    }
-                });
-
-                if (personasDelModuloEnDia.size >= MAX_PERSONAS_POR_MODULO_DIA) {
+                const ocupados = obtenerOcupacionModuloEnFecha(fechaIso, moduloSolicitante, empSolicitante.nombre);
+                if (ocupados.length >= MAX_PERSONAS_POR_MODULO_DIA) {
                     diasSaturados.push(formatearFechaDDMMYYYY(fechaIso));
                 }
             });
@@ -1052,6 +1059,99 @@
             }
 
             return { valido: true, mensaje: "" };
+        }
+
+        function renderPanelDisponibilidadModulo() {
+            const panel = document.getElementById('panelDisponibilidadModulo');
+            if (!panel || !usuarioActual) return;
+
+            if (esPersonalDeOficina(usuarioActual)) {
+                panel.innerHTML = `<i class="fa-solid fa-circle-check text-success me-1"></i> <b>Personal de Oficina:</b> Sin límite de 2 personas por día en este módulo.`;
+                return;
+            }
+
+            const modulo = String(usuarioActual.modulo || '').trim();
+            if (!modulo) {
+                panel.innerHTML = `<span class="text-muted">Sin módulo asignado para consultar cupo.</span>`;
+                return;
+            }
+
+            const rangosElegidos = [];
+            document.querySelectorAll('.rango-item').forEach(fila => {
+                const del = fila.querySelector('.fecha-del')?.value;
+                const al = fila.querySelector('.fecha-al')?.value;
+                if (del && al && del <= al) {
+                    rangosElegidos.push({ del, al });
+                }
+            });
+
+            if (rangosElegidos.length > 0) {
+                const setDias = new Set();
+                rangosElegidos.forEach(r => {
+                    obtenerFechasHabilesEnRango(r.del, r.al).forEach(d => setDias.add(d));
+                });
+                const diasOrdenados = Array.from(setDias).sort();
+
+                const badges = diasOrdenados.map(fechaIso => {
+                    const ocupados = obtenerOcupacionModuloEnFecha(fechaIso, modulo, usuarioActual.nombre);
+                    const disponibles = Math.max(0, MAX_PERSONAS_POR_MODULO_DIA - ocupados.length);
+                    const fechaFmt = formatearFechaDDMMYYYY(fechaIso);
+                    const detalleNombres = ocupados.length > 0 ? `Ocupado por: ${ocupados.join(', ')}` : 'Sin solicitudes previas en este día';
+
+                    if (disponibles === 0) {
+                        return `<span class="badge bg-danger" title="${detalleNombres}">${fechaFmt}: 0/2 lleno</span>`;
+                    }
+                    if (disponibles === 1) {
+                        return `<span class="badge bg-warning text-dark" title="${detalleNombres}">${fechaFmt}: 1/2 disponible</span>`;
+                    }
+                    return `<span class="badge bg-success" title="${detalleNombres}">${fechaFmt}: 2/2 disponible</span>`;
+                });
+
+                panel.innerHTML = `
+                    <div class="fw-bold text-dark mb-1"><i class="fa-solid fa-users me-1 text-primary"></i> Disponibilidad en Módulo ${modulo} (máx. 2 personas/día):</div>
+                    <div class="d-flex flex-wrap gap-1">${badges.join('')}</div>
+                `;
+                return;
+            }
+
+            const mapaDiasOcupados = new Map();
+            registros.forEach(reg => {
+                if (!reg || reg.estado === 'Cancelado' || reg.mac === 'INST') return;
+                if (String(reg.area || '').trim() !== modulo) return;
+                if (reg.nombre === usuarioActual.nombre) return;
+
+                const empReg = catalogoEmpleados.find(e => e.nombre === reg.nombre);
+                if (esPersonalDeOficina(empReg || reg)) return;
+
+                obtenerFechasHabilesEnRango(reg.delDia, reg.alDia).forEach(fechaIso => {
+                    if (!mapaDiasOcupados.has(fechaIso)) mapaDiasOcupados.set(fechaIso, new Set());
+                    mapaDiasOcupados.get(fechaIso).add(reg.nombre);
+                });
+            });
+
+            const diasLlenos = [];
+            const diasConUno = [];
+            Array.from(mapaDiasOcupados.keys()).sort().forEach(fechaIso => {
+                const nombres = Array.from(mapaDiasOcupados.get(fechaIso));
+                if (nombres.length >= MAX_PERSONAS_POR_MODULO_DIA) {
+                    diasLlenos.push(`<span class="badge bg-danger" title="${nombres.join(', ')}">${formatearFechaDDMMYYYY(fechaIso)} (2/2 lleno)</span>`);
+                } else if (nombres.length === 1) {
+                    diasConUno.push(`<span class="badge bg-warning text-dark" title="${nombres[0]}">${formatearFechaDDMMYYYY(fechaIso)} (1/2)</span>`);
+                }
+            });
+
+            let html = `<div class="fw-bold text-dark mb-1"><i class="fa-solid fa-users me-1 text-primary"></i> Cupo en Módulo ${modulo} (máx. 2 personas por día):</div>`;
+            if (diasLlenos.length === 0 && diasConUno.length === 0) {
+                html += `<div class="text-success"><i class="fa-solid fa-check me-1"></i> Actualmente hay cupo disponible (2 lugares libres) en los días registrados del módulo.</div>`;
+            } else {
+                if (diasLlenos.length > 0) {
+                    html += `<div class="mb-1"><span class="text-danger fw-semibold">Días sin cupo (evitar):</span> <div class="d-inline-flex flex-wrap gap-1 align-middle">${diasLlenos.join('')}</div></div>`;
+                }
+                if (diasConUno.length > 0) {
+                    html += `<div><span class="text-muted">Con 1 persona ya registrada:</span> <div class="d-inline-flex flex-wrap gap-1 align-middle">${diasConUno.join('')}</div></div>`;
+                }
+            }
+            panel.innerHTML = html;
         }
 
         function obtenerPasswordDefaultModulo(emp) {
@@ -1360,6 +1460,7 @@
             actualizarEtiquetaPeriodoValido();
             renderTablaConsultaPrevia();
             renderTable();
+            renderPanelDisponibilidadModulo();
             actualizarContadorBuzonUsuario();
             if (!esRehidratacion) {
                 cargarPeriodosObligatoriosAutomaticos();
@@ -1740,6 +1841,8 @@
                 if (total === limiteDiasGlobal) btnAgregar.setAttribute('disabled', 'true');
                 else btnAgregar.removeAttribute('disabled');
             }
+
+            renderPanelDisponibilidadModulo();
         }
 
         function enviarSolicitudVacaciones() {
@@ -1802,6 +1905,7 @@
             guardarEnFirebase();
             renderTablaConsultaPrevia();
             renderTable();
+            renderPanelDisponibilidadModulo();
 
             const fechaHoy = new Date().toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
             document.getElementById('printableLetter').innerHTML = `
