@@ -230,10 +230,23 @@
             box-shadow: 0 8px 25px rgba(78, 168, 222, 0.7) !important;
         }
 
+        @page {
+            size: letter;
+            margin: 15mm;
+        }
+
         @media print {
             body * { visibility: hidden; }
             #printableLetter, #printableLetter *, #printableReporteGeneral, #printableReporteGeneral *, #printableHistorialPersonal, #printableHistorialPersonal * { visibility: visible; }
-            #printableLetter, #printableReporteGeneral, #printableHistorialPersonal { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 15px; background: white; }
+            #printableLetter, #printableReporteGeneral, #printableHistorialPersonal {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0;
+                padding: 0;
+                background: white;
+            }
             .d-print-none { display: none !important; }
         }
     </style>
@@ -444,7 +457,7 @@
                                             <th>Nombre Completo <div class="resizer"></div></th>
                                             <th>Módulo <div class="resizer"></div></th>
                                             <th>Año <div class="resizer"></div></th>
-                                            <th>Periodo <div class="resizer"></div></th>
+                                            <th>Partida <div class="resizer"></div></th>
                                             <th>Del Día <div class="resizer"></div></th>
                                             <th>Al Día <div class="resizer"></div></th>
                                             <th>Días Hábiles <div class="resizer"></div></th>
@@ -729,7 +742,7 @@
                         <table class="table table-sm table-bordered align-middle">
                             <thead class="table-light">
                                 <tr>
-                                    <th>Periodo</th>
+                                    <th>Partida</th>
                                     <th>Del Día</th>
                                     <th>Al Día</th>
                                     <th>Días</th>
@@ -885,7 +898,7 @@
                         <th>MAC</th>
                         <th>Nombre Completo</th>
                         <th>Módulo</th>
-                        <th>Periodo</th>
+                        <th>Partida</th>
                         <th>Del Día</th>
                         <th>Al Día</th>
                         <th>Días</th>
@@ -957,6 +970,13 @@
             return fechaStr;
         }
 
+        function formatearFechaDDMMAAAA(fechaStr) {
+            if (!fechaStr) return "DD-MM-AAAA";
+            const p = fechaStr.split('-');
+            if (p.length === 3) return `${p[2]}-${p[1]}-${p[0]}`;
+            return fechaStr;
+        }
+
         function calcularDiasHabiles(fechaInicioStr, fechaFinStr) {
             if (!fechaInicioStr || !fechaFinStr) return 0;
             let start = new Date(fechaInicioStr + 'T00:00:00');
@@ -970,7 +990,7 @@
             return count;
         }
 
-        function obtenerSiguienteDiaHabil(fechaFinStr) {
+        function obtenerSiguienteDiaHabilIso(fechaFinStr) {
             if (!fechaFinStr) return "";
             let d = new Date(fechaFinStr + 'T00:00:00');
             d.setDate(d.getDate() + 1);
@@ -980,7 +1000,12 @@
             const yyyy = d.getFullYear();
             const mm = String(d.getMonth() + 1).padStart(2, '0');
             const dd = String(d.getDate()).padStart(2, '0');
-            return `${dd}-${mm}-${yyyy}`;
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function obtenerSiguienteDiaHabil(fechaFinStr) {
+            const iso = obtenerSiguienteDiaHabilIso(fechaFinStr);
+            return iso ? formatearFechaDDMMAAAA(iso) : "DD-MM-AAAA";
         }
 
         function esPersonalDeOficina(empOrReg) {
@@ -1324,8 +1349,9 @@
                     }
                 }
             } else {
+                const anioActual = new Date().getFullYear();
                 for (let m = 5; m <= 11; m++) {
-                    meses.push({ value: `2026-${m}`, label: `${MESES_NOMBRES[m]} 2026` });
+                    meses.push({ value: `${anioActual}-${m}`, label: `${MESES_NOMBRES[m]} ${anioActual}` });
                 }
             }
 
@@ -1857,46 +1883,62 @@
 
             if (totalDias !== limiteDiasGlobal) { alert(`Debe completar exactamente ${limiteDiasGlobal} días.`); return; }
 
+            const hoy = new Date();
+            const diaHoy = String(hoy.getDate()).padStart(2, '0');
+            const mesHoy = MESES_NOMBRES[hoy.getMonth()];
+            let anioSolicitud = String(hoy.getFullYear());
+
             let filasTablaCartaHtml = '', periodosMsgWhatsApp = '';
+            let contadorPartida = 1;
 
             restriccionesAdmin.forEach(r => {
                 if (r.tipo === 'Obligatorio' && !esPersonalDeOficina(usuarioActual)) {
-                    let habilesOblig = calcularDiasHabiles(r.del, r.al);
+                    if (r.del && r.del.length >= 4) anioSolicitud = r.del.slice(0, 4);
+                    const partidaStr = String(contadorPartida).padStart(2, '0');
+                    const habilesOblig = calcularDiasHabiles(r.del, r.al);
+                    const reincorporaIso = obtenerSiguienteDiaHabilIso(r.al);
+
                     filasTablaCartaHtml += `
                         <tr>
-                            <td style="padding: 6px; border: 1px solid #000;">Periodo Institucional</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(r.del)}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(r.al)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${partidaStr} (Inst.)</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(r.del)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(r.al)}</td>
                             <td style="padding: 6px; border: 1px solid #000; text-align: center;">${habilesOblig} días</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${obtenerSiguienteDiaHabil(r.al)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(reincorporaIso)}</td>
                         </tr>`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
-                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: "2026", periodo: "PERIODO INSTITUCIONAL",
+                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: anioSolicitud, periodo: `PARTIDA ${partidaStr}`,
                         delDia: r.del, alDia: r.al, estado: "Solicitado", motivo: ""
                     });
+                    contadorPartida++;
                 }
             });
 
             const filas = document.querySelectorAll('.rango-item');
-            filas.forEach((f, idx) => {
+            filas.forEach(f => {
                 const del = f.querySelector('.fecha-del').value, al = f.querySelector('.fecha-al').value;
                 if (del && al) {
-                    let habiles = calcularDiasHabiles(del, al);
+                    if (del.length >= 4) anioSolicitud = del.slice(0, 4);
+                    const partidaStr = String(contadorPartida).padStart(2, '0');
+                    const habiles = calcularDiasHabiles(del, al);
+                    const reincorporaIso = obtenerSiguienteDiaHabilIso(al);
+
                     filasTablaCartaHtml += `
                         <tr>
-                            <td style="padding: 6px; border: 1px solid #000;">Periodo ${idx + 1}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(del)}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMYYYY(al)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${partidaStr}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(del)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(al)}</td>
                             <td style="padding: 6px; border: 1px solid #000; text-align: center;">${habiles} días</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${obtenerSiguienteDiaHabil(al)}</td>
+                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(reincorporaIso)}</td>
                         </tr>`;
-                    periodosMsgWhatsApp += `\n- Periodo ${idx + 1}: ${formatearFechaDDMMYYYY(del)} al ${formatearFechaDDMMYYYY(al)}`;
+                    periodosMsgWhatsApp += `\n- Partida ${partidaStr}: ${formatearFechaDDMMAAAA(del)} al ${formatearFechaDDMMAAAA(al)}`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
-                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: "2026", periodo: `PERIODO ${idx + 1}`,
+                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: anioSolicitud, periodo: `PARTIDA ${partidaStr}`,
                         delDia: del, alDia: al, estado: "Solicitado", motivo: ""
                     });
+                    contadorPartida++;
                 }
             });
 
@@ -1907,21 +1949,23 @@
             renderTable();
             renderPanelDisponibilidadModulo();
 
-            const fechaHoy = new Date().toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
             document.getElementById('printableLetter').innerHTML = `
                 <div class="alert alert-light border py-1 px-2 small text-muted d-print-none mb-3">
                     <i class="fa-solid fa-pen-to-square me-1"></i> Puedes hacer clic sobre el texto de la carta para ajustarlo antes de imprimir.
                 </div>
 
-                <div style="border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 16px;">
-                    <div style="font-weight: bold; font-size: 12pt; letter-spacing: 0.5px;">INSTITUTO NACIONAL ELECTORAL</div>
-                    <div style="font-size: 10pt;">03 Junta Distrital Ejecutiva en el Estado de Coahuila</div>
-                    <div style="font-size: 10pt;">Vocalía del Registro Federal de Electores</div>
+                <div style="border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; display: flex; align-items: center; gap: 14px;">
+                    <img src="/root/logo-ine.png" alt="Logo INE" style="max-height: 55px; width: auto;">
+                    <div>
+                        <div style="font-weight: bold; font-size: 12pt; letter-spacing: 0.5px;">INSTITUTO NACIONAL ELECTORAL</div>
+                        <div style="font-size: 10pt;">03 Junta Distrital Ejecutiva en el Estado de Coahuila</div>
+                        <div style="font-size: 10pt;">Vocalía del Registro Federal de Electores</div>
+                    </div>
                 </div>
 
                 <div class="text-end mb-3" style="line-height: 1.4;">
-                    Monclova, Coahuila, a ${fechaHoy}<br>
-                    <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional 2026.
+                    Monclova, Coahuila, a ${diaHoy} de ${mesHoy} de ${anioSolicitud}<br>
+                    <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional ${anioSolicitud}.
                 </div>
 
                 <div class="mb-3" style="line-height: 1.4;">
@@ -1932,13 +1976,13 @@
                 </div>
 
                 <p style="text-align: justify; line-height: 1.55;">
-                    Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, quien se desempeña con el puesto de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi periodo vacacional del ejercicio <b>2026</b>, conforme al siguiente desglose:
+                    Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, en mi caracter de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi segundo periodo vacacional del ejercicio <b>${anioSolicitud}</b>, conforme al siguiente desglose:
                 </p>
 
                 <table style="width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 10pt;">
                     <thead>
                         <tr style="background-color: #f1f5f9;">
-                            <th style="padding: 6px; border: 1px solid #000; text-align: left;">Periodo</th>
+                            <th style="padding: 6px; border: 1px solid #000; text-align: center;">Partida</th>
                             <th style="padding: 6px; border: 1px solid #000; text-align: center;">Del día</th>
                             <th style="padding: 6px; border: 1px solid #000; text-align: center;">Al día</th>
                             <th style="padding: 6px; border: 1px solid #000; text-align: center;">Días hábiles</th>
@@ -1951,14 +1995,14 @@
                 </table>
 
                 <p style="text-align: justify; line-height: 1.55;">
-                    Asimismo, hago de su conocimiento que las actividades y pendientes del módulo a mi cargo quedan debidamente organizados y coordinados con el personal del mismo, garantizando la continuidad en la atención ciudadana durante mi ausencia.
+                    Asimismo, hago de su conocimiento que las actividades inherentes del módulo a mi cargo quedan debidamente organizados y coordinados con el personal del mismo, garantizando la continuidad en la atención ciudadana durante mi ausencia.
                 </p>
 
                 <p style="text-align: justify; line-height: 1.55;">
                     Agradeciendo de antemano las atenciones brindadas a la presente solicitud, quedo a sus apreciables órdenes.
                 </p>
 
-                <div style="display: flex; justify-content: space-between; margin-top: 48px; text-align: center; gap: 20px;">
+                <div style="display: flex; justify-content: space-between; margin-top: 42px; text-align: center; gap: 20px;">
                     <div style="flex: 1;">
                         <b>A T E N T A M E N T E</b><br><br><br>
                         ____________________________________<br>
@@ -2379,9 +2423,9 @@
         function renderCalendar() {
             const grid = document.getElementById('calendarGrid');
             while (grid.children.length > 7) { grid.removeChild(grid.lastChild); }
-            const selVal = document.getElementById('monthSelect').value || "2026-9";
+            const selVal = document.getElementById('monthSelect').value || `${new Date().getFullYear()}-9`;
             const [yearStr, monthStr] = selVal.split('-');
-            const year = parseInt(yearStr, 10) || 2026;
+            const year = parseInt(yearStr, 10) || new Date().getFullYear();
             const month = parseInt(monthStr, 10);
             const firstDayIndex = new Date(year, month, 1).getDay();
             const adjustedFirstDay = (firstDayIndex === 0) ? 6 : firstDayIndex - 1;
@@ -2560,7 +2604,7 @@
         }
 
         function exportarExcel() {
-            let csv = "\uFEFFMAC,NOMBRE,MODULO,AÑO,PERIODO,DEL DIA,AL DIA,DIAS,ESTADO\n";
+            let csv = "\uFEFFMAC,NOMBRE,MODULO,AÑO,PARTIDA,DEL DIA,AL DIA,DIAS,ESTADO\n";
             registros.forEach(r => csv += `"${r.mac}","${r.nombre}","${r.area}","${r.anio}","${r.periodo}","${formatearFechaDDMMYYYY(r.delDia)}","${formatearFechaDDMMYYYY(r.alDia)}",${calcularDiasHabiles(r.delDia,r.alDia)},"${r.estado}"\n`);
             const a = document.createElement('a');
             a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
