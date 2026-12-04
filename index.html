@@ -127,18 +127,18 @@
             cursor: pointer;
         }
 
-        /* Estilos exclusivos de la carta tamaño carta con distribución vertical formal */
+        /* Estilos exclusivos de la carta tamaño carta con márgenes laterales marcados */
         .carta-oficio {
             width: 816px;
             max-width: 100%;
             min-height: 1056px;
             margin: 0 auto;
-            padding: 46px 54px;
+            padding: 44px 86px;
             background: #ffffff;
             color: #000000;
             font-family: "Times New Roman", Times, serif;
-            font-size: 12pt;
-            line-height: 1.55;
+            font-size: 11.5pt;
+            line-height: 1.52;
             box-sizing: border-box;
             display: flex;
             flex-direction: column;
@@ -149,20 +149,20 @@
             flex-direction: column;
         }
         .carta-oficio .carta-cierre {
-            margin-top: 28px;
+            margin-top: 26px;
             padding-top: 8px;
         }
         .carta-oficio table {
             width: 100%;
             border-collapse: collapse;
             table-layout: auto;
-            margin: 22px 0 24px 0;
-            font-size: 11pt;
+            margin: 20px 0 22px 0;
+            font-size: 10.5pt;
         }
         .carta-oficio th,
         .carta-oficio td {
             border: 1px solid #000000;
-            padding: 8px 10px;
+            padding: 7px 9px;
             white-space: normal;
             overflow: visible;
             text-overflow: clip;
@@ -279,7 +279,7 @@
 
         @page {
             size: letter portrait;
-            margin: 14mm 16mm;
+            margin: 14mm 26mm;
         }
 
         @media print {
@@ -1079,7 +1079,7 @@
             tempWrapper.style.width = '816px';
             tempWrapper.style.height = '1056px';
             tempWrapper.style.background = '#ffffff';
-            tempWrapper.style.padding = '44px 52px';
+            tempWrapper.style.padding = '44px 86px';
             tempWrapper.style.boxSizing = 'border-box';
 
             const clone = cartaEl.cloneNode(true);
@@ -2079,14 +2079,15 @@
             const hoy = new Date();
             const diaHoy = String(hoy.getDate()).padStart(2, '0');
             const mesHoy = MESES_NOMBRES[hoy.getMonth()];
-            let anioSolicitud = String(hoy.getFullYear());
+            const anioRedaccion = String(hoy.getFullYear());
+            let anioVacaciones = anioRedaccion;
 
             let filasTablaCartaHtml = '', periodosMsgWhatsApp = '';
             let contadorPartida = 1;
 
             restriccionesAdmin.forEach(r => {
                 if (r.tipo === 'Obligatorio' && !esPersonalDeOficina(usuarioActual)) {
-                    if (r.del && r.del.length >= 4) anioSolicitud = r.del.slice(0, 4);
+                    if (r.del && r.del.length >= 4) anioVacaciones = r.del.slice(0, 4);
                     const partidaStr = String(contadorPartida).padStart(2, '0');
                     const habilesOblig = calcularDiasHabiles(r.del, r.al);
                     const reincorporaIso = obtenerSiguienteDiaHabilIso(r.al);
@@ -2101,7 +2102,7 @@
                         </tr>`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
-                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: anioSolicitud, periodo: `PARTIDA ${partidaStr}`,
+                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: anioVacaciones, periodo: `PARTIDA ${partidaStr}`,
                         delDia: r.del, alDia: r.al, estado: "Solicitado", motivo: ""
                     });
                     contadorPartida++;
@@ -2112,7 +2113,7 @@
             filas.forEach(f => {
                 const del = f.querySelector('.fecha-del').value, al = f.querySelector('.fecha-al').value;
                 if (del && al) {
-                    if (del.length >= 4) anioSolicitud = del.slice(0, 4);
+                    if (del.length >= 4) anioVacaciones = del.slice(0, 4);
                     const partidaStr = String(contadorPartida).padStart(2, '0');
                     const habiles = calcularDiasHabiles(del, al);
                     const reincorporaIso = obtenerSiguienteDiaHabilIso(al);
@@ -2128,7 +2129,7 @@
                     periodosMsgWhatsApp += `\n- Partida ${partidaStr}: ${formatearFechaDDMMAAAA(del)} al ${formatearFechaDDMMAAAA(al)} (${habiles} días, reincorpora ${formatearFechaDDMMAAAA(reincorporaIso)})`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
-                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: anioSolicitud, periodo: `PARTIDA ${partidaStr}`,
+                        mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: anioVacaciones, periodo: `PARTIDA ${partidaStr}`,
                         delDia: del, alDia: al, estado: "Solicitado", motivo: ""
                     });
                     contadorPartida++;
@@ -2136,8 +2137,8 @@
             });
 
             const nombreArchivoLimpio = nombre.replace(/[^a-zA-Z0-9_-]/g, '_');
-            nombreArchivoCartaPdf = `Solicitud_Vacaciones_${nombreArchivoLimpio}_${anioSolicitud}.pdf`;
-            ultimoTextoNotificacionWhatsApp = `Hola Administrador, *${nombre}* (${puesto} – MAC ${modulo}) envió su solicitud de *${limiteDiasGlobal} días hábiles* (${anioSolicitud}):${periodosMsgWhatsApp}`;
+            nombreArchivoCartaPdf = `Solicitud_Vacaciones_${nombreArchivoLimpio}_${anioVacaciones}.pdf`;
+            ultimoTextoNotificacionWhatsApp = `Hola Administrador, *${nombre}* (${puesto} – MAC ${modulo}) envió su solicitud de *${limiteDiasGlobal} días hábiles* (${anioVacaciones}):${periodosMsgWhatsApp}`;
 
             guardarEnFirebase();
             renderTablaConsultaPrevia();
@@ -2148,18 +2149,18 @@
                 <div class="carta-cuerpo">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #000; padding-bottom: 10px; margin-bottom: 18px; gap: 16px;">
                         <div>
-                            <img src="logo-ine.png" alt="Logo INE" data-fallback-idx="0" onerror="manejarErrorLogoIne(this)" style="max-height: 60px; width: auto; display: block;">
+                            <img src="logo-ine.png" alt="Logo INE" data-fallback-idx="0" onerror="manejarErrorLogoIne(this)" style="max-height: 58px; width: auto; display: block;">
                         </div>
                         <div style="text-align: right; line-height: 1.35;">
-                            <div style="font-weight: bold; font-size: 12pt;">INSTITUTO NACIONAL ELECTORAL</div>
-                            <div style="font-size: 10pt;">03 Junta Distrital Ejecutiva en el Estado de Coahuila</div>
-                            <div style="font-size: 10pt;">Vocalía del Registro Federal de Electores</div>
+                            <div style="font-weight: bold; font-size: 11.5pt;">INSTITUTO NACIONAL ELECTORAL</div>
+                            <div style="font-size: 9.5pt;">03 Junta Distrital Ejecutiva en el Estado de Coahuila</div>
+                            <div style="font-size: 9.5pt;">Vocalía del Registro Federal de Electores</div>
                         </div>
                     </div>
 
                     <div style="text-align: right; margin-bottom: 18px; line-height: 1.45;">
-                        Monclova, Coahuila, a ${diaHoy} de ${mesHoy} de ${anioSolicitud}<br><br>
-                        <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional ${anioSolicitud}.
+                        Monclova, Coahuila, a ${diaHoy} de ${mesHoy} de ${anioRedaccion}<br><br>
+                        <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional ${anioVacaciones}.
                     </div>
 
                     <div style="margin-bottom: 20px; line-height: 1.4;">
@@ -2169,8 +2170,8 @@
                         <b>P R E S E N T E.</b>
                     </div>
 
-                    <p style="text-align: justify; line-height: 1.58; margin-bottom: 8px;">
-                        Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, en mi caracter de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi segundo periodo vacacional del ejercicio <b>${anioSolicitud}</b>, conforme al siguiente desglose:
+                    <p style="text-align: justify; line-height: 1.55; margin-bottom: 8px;">
+                        Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, en mi caracter de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi segundo periodo vacacional del ejercicio <b>${anioVacaciones}</b>, conforme al siguiente desglose:
                     </p>
 
                     <table>
@@ -2190,27 +2191,27 @@
                 </div>
 
                 <div class="carta-cierre">
-                    <p style="text-align: justify; line-height: 1.58; margin-bottom: 16px;">
+                    <p style="text-align: justify; line-height: 1.55; margin-bottom: 16px;">
                         Asimismo, hago de su conocimiento que las actividades inherentes a mi cargo quedan debidamente organizados y coordinados con el personal del mismo, garantizando la continuidad en la atención ciudadana durante mi ausencia.
                     </p>
 
-                    <p style="text-align: justify; line-height: 1.58; margin-bottom: 24px;">
+                    <p style="text-align: justify; line-height: 1.55; margin-bottom: 24px;">
                         Agradeciendo de antemano las atenciones brindadas a la presente solicitud, quedo a sus apreciables órdenes.
                     </p>
 
-                    <div style="display: flex; justify-content: space-between; margin-top: 38px; text-align: center; gap: 42px;">
+                    <div style="display: flex; justify-content: space-between; margin-top: 38px; text-align: center; gap: 36px;">
                         <div style="flex: 1;">
                             <b>A T E N T A M E N T E</b>
-                            <div style="border-top: 1px solid #000; margin-top: 64px; padding-top: 5px; line-height: 1.35;">
+                            <div style="border-top: 1px solid #000; margin-top: 62px; padding-top: 5px; line-height: 1.35;">
                                 <b>C. ${nombre}</b><br>
-                                <span style="font-size: 9.5pt;">${puesto} – MAC ${modulo}</span>
+                                <span style="font-size: 9pt;">${puesto} – MAC ${modulo}</span>
                             </div>
                         </div>
                         <div style="flex: 1;">
                             <b>Vo. Bo. / AUTORIZA</b>
-                            <div style="border-top: 1px solid #000; margin-top: 64px; padding-top: 5px; line-height: 1.35;">
+                            <div style="border-top: 1px solid #000; margin-top: 62px; padding-top: 5px; line-height: 1.35;">
                                 <b>Mtro. Iván Chávez Hidalgo</b><br>
-                                <span style="font-size: 9.5pt;">Vocal del Registro Federal de Electores en<br>la 03 Junta Distrital Ejecutiva</span>
+                                <span style="font-size: 9pt;">Vocal del Registro Federal de Electores en<br>la 03 Junta Distrital Ejecutiva</span>
                             </div>
                         </div>
                     </div>
