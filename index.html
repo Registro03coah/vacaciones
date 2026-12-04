@@ -127,37 +127,49 @@
             cursor: pointer;
         }
 
-        /* Estilos exclusivos de la carta tamaño carta */
+        /* Estilos exclusivos de la carta tamaño carta con distribución vertical formal */
         .carta-oficio {
-            width: 100%;
-            max-width: 816px; /* ~8.5 pulgadas a 96 DPI */
-            min-height: 1056px; /* ~11 pulgadas a 96 DPI */
+            width: 816px;
+            max-width: 100%;
+            min-height: 1056px;
             margin: 0 auto;
+            padding: 46px 54px;
             background: #ffffff;
             color: #000000;
             font-family: "Times New Roman", Times, serif;
-            font-size: 11.5pt;
-            line-height: 1.48;
+            font-size: 12pt;
+            line-height: 1.55;
             box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .carta-oficio .carta-cuerpo {
+            display: flex;
+            flex-direction: column;
+        }
+        .carta-oficio .carta-cierre {
+            margin-top: 28px;
+            padding-top: 8px;
         }
         .carta-oficio table {
             width: 100%;
             border-collapse: collapse;
             table-layout: auto;
-            margin: 14px 0;
-            font-size: 10.5pt;
+            margin: 22px 0 24px 0;
+            font-size: 11pt;
         }
         .carta-oficio th,
         .carta-oficio td {
             border: 1px solid #000000;
-            padding: 6px 8px;
+            padding: 8px 10px;
             white-space: normal;
             overflow: visible;
             text-overflow: clip;
             color: #000000;
         }
         .carta-oficio th {
-            background-color: #f1f5f9;
+            background-color: #f8fafc;
             font-weight: bold;
         }
 
@@ -267,13 +279,13 @@
 
         @page {
             size: letter portrait;
-            margin: 12mm 14mm;
+            margin: 14mm 16mm;
         }
 
         @media print {
             html, body {
                 width: 100% !important;
-                height: auto !important;
+                height: 100% !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #ffffff !important;
@@ -287,17 +299,22 @@
                 display: block !important;
                 position: static !important;
                 width: 100% !important;
+                height: 100% !important;
                 margin: 0 !important;
                 padding: 0 !important;
             }
             .carta-oficio {
                 width: 100% !important;
                 max-width: 100% !important;
-                min-height: auto !important;
+                min-height: 248mm !important;
+                height: 248mm !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 box-shadow: none !important;
                 border: none !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
             }
             .d-print-none, .modal-backdrop {
                 display: none !important;
@@ -920,7 +937,7 @@
                     <div class="alert alert-info py-1 px-2 small mb-3">
                         <i class="fa-solid fa-circle-info me-1"></i> Puedes hacer clic sobre el texto de la carta para ajustarlo antes de imprimir o enviarlo.
                     </div>
-                    <div class="p-4 bg-white shadow-sm carta-oficio" id="printableLetter" contenteditable="true" style="outline: none;"></div>
+                    <div class="bg-white shadow-sm carta-oficio" id="printableLetter" contenteditable="true" style="outline: none;"></div>
                 </div>
                 <div class="modal-footer py-2 justify-content-between flex-wrap gap-2">
                     <div class="d-flex gap-2 flex-wrap">
@@ -1060,14 +1077,17 @@
             tempWrapper.style.left = '-9999px';
             tempWrapper.style.top = '0';
             tempWrapper.style.width = '816px';
+            tempWrapper.style.height = '1056px';
             tempWrapper.style.background = '#ffffff';
-            tempWrapper.style.padding = '36px 44px';
+            tempWrapper.style.padding = '44px 52px';
             tempWrapper.style.boxSizing = 'border-box';
 
             const clone = cartaEl.cloneNode(true);
             clone.removeAttribute('contenteditable');
+            clone.style.width = '100%';
             clone.style.maxWidth = '100%';
-            clone.style.minHeight = 'auto';
+            clone.style.minHeight = '100%';
+            clone.style.height = '100%';
             clone.style.padding = '0';
             clone.style.boxShadow = 'none';
             tempWrapper.appendChild(clone);
@@ -2125,69 +2145,73 @@
             renderPanelDisponibilidadModulo();
 
             document.getElementById('printableLetter').innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #000; padding-bottom: 8px; margin-bottom: 14px; gap: 16px;">
-                    <div>
-                        <img src="logo-ine.png" alt="Logo INE" data-fallback-idx="0" onerror="manejarErrorLogoIne(this)" style="max-height: 58px; width: auto; display: block;">
-                    </div>
-                    <div style="text-align: right; line-height: 1.3;">
-                        <div style="font-weight: bold; font-size: 12pt;">INSTITUTO NACIONAL ELECTORAL</div>
-                        <div style="font-size: 10pt;">03 Junta Distrital Ejecutiva en el Estado de Coahuila</div>
-                        <div style="font-size: 10pt;">Vocalía del Registro Federal de Electores</div>
-                    </div>
-                </div>
-
-                <div style="text-align: right; margin-bottom: 14px; line-height: 1.4;">
-                    Monclova, Coahuila, a ${diaHoy} de ${mesHoy} de ${anioSolicitud}<br><br>
-                    <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional ${anioSolicitud}.
-                </div>
-
-                <div style="margin-bottom: 16px; line-height: 1.35;">
-                    <b>MTRO. IVÁN CHÁVEZ HIDALGO</b><br>
-                    <b>VOCAL DEL REGISTRO FEDERAL DE ELECTORES</b><br>
-                    <b>03 JUNTA DISTRITAL EJECUTIVA EN COAHUILA</b><br>
-                    <b>P R E S E N T E.</b>
-                </div>
-
-                <p style="text-align: justify; line-height: 1.52; margin-bottom: 12px;">
-                    Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, en mi caracter de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi segundo periodo vacacional del ejercicio <b>${anioSolicitud}</b>, conforme al siguiente desglose:
-                </p>
-
-                <table>
-                    <thead>
-                        <tr>
-                            <th style="text-align: left;">Partida</th>
-                            <th style="text-align: center;">Del día</th>
-                            <th style="text-align: center;">Al día</th>
-                            <th style="text-align: center;">Días hábiles</th>
-                            <th style="text-align: center;">Reincorporación</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${filasTablaCartaHtml}
-                    </tbody>
-                </table>
-
-                <p style="text-align: justify; line-height: 1.52; margin-bottom: 12px;">
-                    Asimismo, hago de su conocimiento que las actividades inherentes a mi cargo quedan debidamente organizados y coordinados con el personal del mismo, garantizando la continuidad en la atención ciudadana durante mi ausencia.
-                </p>
-
-                <p style="text-align: justify; line-height: 1.52; margin-bottom: 14px;">
-                    Agradeciendo de antemano las atenciones brindadas a la presente solicitud, quedo a sus apreciables órdenes.
-                </p>
-
-                <div style="display: flex; justify-content: space-between; margin-top: 42px; text-align: center; gap: 36px;">
-                    <div style="flex: 1;">
-                        <b>A T E N T A M E N T E</b>
-                        <div style="border-top: 1px solid #000; margin-top: 52px; padding-top: 4px; line-height: 1.3;">
-                            <b>C. ${nombre}</b><br>
-                            <span style="font-size: 9.5pt;">${puesto} – MAC ${modulo}</span>
+                <div class="carta-cuerpo">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #000; padding-bottom: 10px; margin-bottom: 18px; gap: 16px;">
+                        <div>
+                            <img src="logo-ine.png" alt="Logo INE" data-fallback-idx="0" onerror="manejarErrorLogoIne(this)" style="max-height: 60px; width: auto; display: block;">
+                        </div>
+                        <div style="text-align: right; line-height: 1.35;">
+                            <div style="font-weight: bold; font-size: 12pt;">INSTITUTO NACIONAL ELECTORAL</div>
+                            <div style="font-size: 10pt;">03 Junta Distrital Ejecutiva en el Estado de Coahuila</div>
+                            <div style="font-size: 10pt;">Vocalía del Registro Federal de Electores</div>
                         </div>
                     </div>
-                    <div style="flex: 1;">
-                        <b>Vo. Bo. / AUTORIZA</b>
-                        <div style="border-top: 1px solid #000; margin-top: 52px; padding-top: 4px; line-height: 1.3;">
-                            <b>Mtro. Iván Chávez Hidalgo</b><br>
-                            <span style="font-size: 9.5pt;">Vocal del Registro Federal de Electores en<br>la 03 Junta Distrital Ejecutiva</span>
+
+                    <div style="text-align: right; margin-bottom: 18px; line-height: 1.45;">
+                        Monclova, Coahuila, a ${diaHoy} de ${mesHoy} de ${anioSolicitud}<br><br>
+                        <b>ASUNTO:</b> Solicitud de autorización de periodo vacacional ${anioSolicitud}.
+                    </div>
+
+                    <div style="margin-bottom: 20px; line-height: 1.4;">
+                        <b>MTRO. IVÁN CHÁVEZ HIDALGO</b><br>
+                        <b>VOCAL DEL REGISTRO FEDERAL DE ELECTORES</b><br>
+                        <b>03 JUNTA DISTRITAL EJECUTIVA EN COAHUILA</b><br>
+                        <b>P R E S E N T E.</b>
+                    </div>
+
+                    <p style="text-align: justify; line-height: 1.58; margin-bottom: 8px;">
+                        Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, en mi caracter de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi segundo periodo vacacional del ejercicio <b>${anioSolicitud}</b>, conforme al siguiente desglose:
+                    </p>
+
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="text-align: left;">Partida</th>
+                                <th style="text-align: center;">Del día</th>
+                                <th style="text-align: center;">Al día</th>
+                                <th style="text-align: center;">Días hábiles</th>
+                                <th style="text-align: center;">Reincorporación</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${filasTablaCartaHtml}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="carta-cierre">
+                    <p style="text-align: justify; line-height: 1.58; margin-bottom: 16px;">
+                        Asimismo, hago de su conocimiento que las actividades inherentes a mi cargo quedan debidamente organizados y coordinados con el personal del mismo, garantizando la continuidad en la atención ciudadana durante mi ausencia.
+                    </p>
+
+                    <p style="text-align: justify; line-height: 1.58; margin-bottom: 24px;">
+                        Agradeciendo de antemano las atenciones brindadas a la presente solicitud, quedo a sus apreciables órdenes.
+                    </p>
+
+                    <div style="display: flex; justify-content: space-between; margin-top: 38px; text-align: center; gap: 42px;">
+                        <div style="flex: 1;">
+                            <b>A T E N T A M E N T E</b>
+                            <div style="border-top: 1px solid #000; margin-top: 64px; padding-top: 5px; line-height: 1.35;">
+                                <b>C. ${nombre}</b><br>
+                                <span style="font-size: 9.5pt;">${puesto} – MAC ${modulo}</span>
+                            </div>
+                        </div>
+                        <div style="flex: 1;">
+                            <b>Vo. Bo. / AUTORIZA</b>
+                            <div style="border-top: 1px solid #000; margin-top: 64px; padding-top: 5px; line-height: 1.35;">
+                                <b>Mtro. Iván Chávez Hidalgo</b><br>
+                                <span style="font-size: 9.5pt;">Vocal del Registro Federal de Electores en<br>la 03 Junta Distrital Ejecutiva</span>
+                            </div>
                         </div>
                     </div>
                 </div>
