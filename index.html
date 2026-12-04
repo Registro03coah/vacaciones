@@ -8,6 +8,9 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2canvas & jsPDF para exportar la carta como PDF/Imagen al enviar por WhatsApp -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <style>
         :root {
             --bs-body-font-size: 0.85rem;
@@ -77,18 +80,19 @@
             max-height: 480px;
             overflow-x: auto;
         }
-        table {
+        #vacationTable, #tablaPersonal {
             table-layout: fixed;
             width: 100%;
         }
-        table th, table td {
+        #vacationTable th, #vacationTable td,
+        #tablaPersonal th, #tablaPersonal td {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
             font-size: 0.78rem !important;
             padding: 0.45rem !important;
         }
-        table th {
+        #vacationTable th {
             background-color: var(--ine-dark) !important;
             color: white !important;
             position: sticky;
@@ -101,7 +105,7 @@
             font-size: 0.72rem !important;
             letter-spacing: 0.025em;
         }
-        table th:hover {
+        #vacationTable th:hover {
             background-color: var(--ine-primary) !important;
         }
         .resizer {
@@ -117,13 +121,44 @@
             background-color: rgba(255, 255, 255, 0.4);
         }
 
-        #tablaPersonal th, #tablaPersonal td {
-            font-size: 0.78rem !important;
-        }
         #tablaPersonal th {
             background-color: #334155 !important;
             position: relative;
             cursor: pointer;
+        }
+
+        /* Estilos exclusivos de la carta tamaño carta */
+        .carta-oficio {
+            width: 100%;
+            max-width: 816px; /* ~8.5 pulgadas a 96 DPI */
+            min-height: 1056px; /* ~11 pulgadas a 96 DPI */
+            margin: 0 auto;
+            background: #ffffff;
+            color: #000000;
+            font-family: "Times New Roman", Times, serif;
+            font-size: 11.5pt;
+            line-height: 1.48;
+            box-sizing: border-box;
+        }
+        .carta-oficio table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: auto;
+            margin: 14px 0;
+            font-size: 10.5pt;
+        }
+        .carta-oficio th,
+        .carta-oficio td {
+            border: 1px solid #000000;
+            padding: 6px 8px;
+            white-space: normal;
+            overflow: visible;
+            text-overflow: clip;
+            color: #000000;
+        }
+        .carta-oficio th {
+            background-color: #f1f5f9;
+            font-weight: bold;
         }
 
         .calendar-grid {
@@ -231,35 +266,54 @@
         }
 
         @page {
-            size: letter;
-            margin: 15mm;
+            size: letter portrait;
+            margin: 12mm 14mm;
         }
 
         @media print {
-            body * { visibility: hidden; }
-            #printableLetter, #printableLetter *, #printableReporteGeneral, #printableReporteGeneral *, #printableHistorialPersonal, #printableHistorialPersonal * { visibility: visible; }
-            #printableLetter, #printableReporteGeneral, #printableHistorialPersonal {
-                position: absolute;
-                left: 0;
-                top: 0;
-                width: 100%;
-                margin: 0;
-                padding: 0;
-                background: white;
+            html, body {
+                width: 100% !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
-            .d-print-none { display: none !important; }
+            body > *:not(#printPortalContainer) {
+                display: none !important;
+            }
+            #printPortalContainer {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .carta-oficio {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .d-print-none, .modal-backdrop {
+                display: none !important;
+            }
         }
     </style>
 </head>
 <body>
 
     <!-- Botón Flotante para Regresar al Menú Principal -->
-    <a href="https://registro03coah.github.io/mimenu/index.html" class="btn-regresar-menu" title="Regresar al Centro de Mando">
+    <a href="https://registro03coah.github.io/mimenu/index.html" class="btn-regresar-menu d-print-none" title="Regresar al Centro de Mando">
         <i class="fas fa-home"></i> <span>Menú Principal</span>
     </a>
 
     <!-- BARRA SUPERIOR FIJA -->
-    <div class="header-banner text-center position-relative">
+    <div class="header-banner text-center position-relative d-print-none">
         <div class="position-absolute top-0 end-0 p-2 me-2 mt-1 d-flex gap-2 align-items-center">
             <span class="badge bg-secondary shadow-sm" style="font-size: 0.7rem; font-weight: 600;">Versión 11.0</span>
             <span id="firebaseStatusBadge" class="badge bg-danger shadow-sm" style="font-size: 0.7rem; font-weight: 600;">● Offline</span>
@@ -268,7 +322,7 @@
         <p class="mb-0">03 Junta Distrital Ejecutiva - Módulos de Atención Ciudadana | Carrivers Desing</p>
     </div>
 
-    <div class="main-content">
+    <div class="main-content d-print-none">
         <!-- PANTALLA DE LOGIN DE EMPLEADO -->
         <div class="container" id="loginEmpleadoContainer">
             <div class="row justify-content-center mt-4">
@@ -335,16 +389,13 @@
                                             <h5 class="card-title mb-0"><i class="fa-solid fa-list-check me-2" style="color: var(--ine-primary);"></i> Estado Actual de Solicitudes (<span id="lblModuloUsuarioContexto"></span>)</h5>
                                         </div>
                                         <div class="d-flex align-items-center gap-2">
-                                            <!-- Botón Buzón con Globo de Notificación -->
                                             <button class="btn btn-outline-dark position-relative btn-sm" onclick="abrirBuzonInboxUsuario()">
                                                 <i class="fa-solid fa-envelope me-1"></i> Buzón
                                                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="badgeBuzonUserCount">0</span>
                                             </button>
-                                            <!-- Botón Historial Personal -->
                                             <button class="btn btn-outline-primary btn-sm" onclick="abrirHistorialPersonal()">
                                                 <i class="fa-solid fa-clock-rotate-left me-1"></i> Mi Historial
                                             </button>
-                                            <!-- Botón Cambiar Contraseña -->
                                             <button class="btn btn-outline-secondary btn-sm" onclick="abrirModalCambiarPasswordUsuario()">
                                                 <i class="fa-solid fa-key me-1"></i> Contraseña
                                             </button>
@@ -521,7 +572,6 @@
                                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                                         <h4 class="mb-0" style="color: var(--ine-primary);"><i class="fa-solid fa-gears me-2"></i> Configuración General</h4>
                                         <div class="d-flex gap-2 flex-wrap">
-                                            <!-- BOTÓN BORRADO CON CALAVERA Y FONDO NEGRO -->
                                             <button class="btn btn-dark btn-sm fw-bold px-3 py-2 shadow-sm d-flex align-items-center gap-1" onclick="borrarSistemaCompletoDeCero()" style="background-color: #000000; border-color: #000000;">
                                                 <i class="fa-solid fa-skull fa-lg text-danger"></i> Borrado
                                             </button>
@@ -543,7 +593,6 @@
                                         </button>
                                     </div>
 
-                                    <!-- Panel de Gráficos Estadísticos (Solo Administrador) -->
                                     <div class="card bg-light border mb-4">
                                         <div class="card-body">
                                             <h5 class="card-title mb-3" style="color: var(--ine-primary);"><i class="fa-solid fa-chart-pie me-2"></i> Panel de Estadísticas y Resumen Operativo</h5>
@@ -628,11 +677,14 @@
     </div>
 
     <!-- PIE DE PÁGINA INSTITUCIONAL -->
-    <footer class="footer-bar">
+    <footer class="footer-bar d-print-none">
         <span>© 2026 Carrivers Desing. Todos los derechos reservados. | 03 Junta Distrital Ejecutiva - INE Coahuila</span>
     </footer>
 
-    <!-- MODAL OLVIDÉ MI CONTRASEÑA (SOLICITUD AL ADMINISTRADOR) -->
+    <!-- PORTAL DE IMPRESIÓN DEDICADO -->
+    <div id="printPortalContainer" style="display: none;"></div>
+
+    <!-- MODALES -->
     <div class="modal fade" id="modalOlvidePassword" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
@@ -658,7 +710,6 @@
         </div>
     </div>
 
-    <!-- MODAL BUZÓN MENSAJES ADMINISTRADOR -->
     <div class="modal fade" id="modalBuzonAdmin" tabindex="-1">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -671,7 +722,6 @@
         </div>
     </div>
 
-    <!-- MODAL RECORDATORIO CAMBIO DE CONTRASEÑA POR DEFECTO -->
     <div class="modal fade" id="modalRecordatorioPassword" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-warning">
@@ -693,7 +743,6 @@
         </div>
     </div>
 
-    <!-- MODAL VENTANA FLOTANTE FECHAS FUERA DEL PERIODO AUTORIZADO O CUPO LLENO -->
     <div class="modal fade" id="modalRangoNoPermitido" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-danger">
@@ -716,7 +765,6 @@
         </div>
     </div>
 
-    <!-- MODAL BUZÓN MENSAJES USUARIO -->
     <div class="modal fade" id="modalBuzonUser" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -729,7 +777,6 @@
         </div>
     </div>
 
-    <!-- MODAL HISTORIAL PERSONAL -->
     <div class="modal fade" id="modalHistorialPersonal" tabindex="-1">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -755,13 +802,12 @@
                 </div>
                 <div class="modal-footer py-1">
                     <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
-                    <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="fa-solid fa-print me-1"></i> Imprimir Historial</button>
+                    <button class="btn btn-primary btn-sm" onclick="imprimirElementoPorId('printableHistorialPersonal')"><i class="fa-solid fa-print me-1"></i> Imprimir Historial</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- MODAL CAMBIAR CONTRASEÑA USUARIO -->
     <div class="modal fade" id="modalCambiarPasswordUser" tabindex="-1">
         <div class="modal-dialog modal-sm">
             <div class="modal-content">
@@ -782,7 +828,6 @@
         </div>
     </div>
 
-    <!-- MODAL CAMBIAR CONTRASEÑA ADMIN -->
     <div class="modal fade" id="modalCambiarPasswordAdmin" tabindex="-1">
         <div class="modal-dialog modal-sm">
             <div class="modal-content">
@@ -803,7 +848,6 @@
         </div>
     </div>
 
-    <!-- MODAL DIRECTORIO Y GESTIÓN DE PERSONAL -->
     <div class="modal fade" id="modalPersonal" tabindex="-1">
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
@@ -866,21 +910,32 @@
 
     <!-- MODAL CARTA OFICIAL -->
     <div class="modal fade" id="modalCartaOficial" tabindex="-1">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header text-white py-2" style="background-color: var(--ine-primary);">
-                    <h6 class="modal-title"><i class="fa-solid fa-file-pdf me-2"></i> Carta Oficial de Vacaciones</h6>
+                    <h6 class="modal-title"><i class="fa-solid fa-file-pdf me-2"></i> Carta Oficial de Vacaciones (Tamaño Carta)</h6>
                     <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body p-4" id="printableLetter" contenteditable="true" style="background: white; font-family: 'Times New Roman', Times, serif; color: #000; font-size: 11pt; outline: none;"></div>
-                <div class="modal-footer py-1 justify-content-between">
-                    <div>
-                        <button type="button" class="btn btn-success btn-sm" onclick="enviarWhatsAppSolicitud()"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</button>
-                        <button type="button" class="btn btn-info btn-sm text-white" onclick="enviarCorreoSimulado()"><i class="fa-solid fa-envelope me-1"></i> Correo</button>
+                <div class="modal-body p-3 bg-light" style="overflow-x: auto;">
+                    <div class="alert alert-info py-1 px-2 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i> Puedes hacer clic sobre el texto de la carta para ajustarlo antes de imprimir o enviarlo.
                     </div>
-                    <div>
+                    <div class="p-4 bg-white shadow-sm carta-oficio" id="printableLetter" contenteditable="true" style="outline: none;"></div>
+                </div>
+                <div class="modal-footer py-2 justify-content-between flex-wrap gap-2">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-success btn-sm" id="btnEnviarCartaWhatsApp" onclick="enviarCartaDocumentoPorWhatsApp()">
+                            <i class="fa-brands fa-whatsapp me-1"></i> Descargar PDF y Enviar por WhatsApp
+                        </button>
+                        <button type="button" class="btn btn-info btn-sm text-white" onclick="enviarCorreoSimulado()">
+                            <i class="fa-solid fa-envelope me-1"></i> Correo
+                        </button>
+                    </div>
+                    <div class="d-flex gap-2">
                         <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
-                        <button type="button" class="btn btn-primary btn-sm" onclick="window.print()"><i class="fa-solid fa-print me-1"></i> Imprimir PDF</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="imprimirCartaOficial()">
+                            <i class="fa-solid fa-print me-1"></i> Imprimir Tamaño Carta
+                        </button>
                     </div>
                 </div>
             </div>
@@ -953,9 +1008,133 @@
         let notificacionesUsuarios = {};
         let buzonAdmin = [];
         let ultimoTextoNotificacionWhatsApp = "";
+        let nombreArchivoCartaPdf = "Solicitud_Vacaciones_INE.pdf";
         let timerCierreRecuperacionPass = null;
 
         const colorPalette = ["#d91438", "#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2"];
+
+        function manejarErrorLogoIne(imgEl) {
+            const fallbacks = ["./logo-ine.png", "/logo-ine.png", "./assets/logo-ine.png", "https://registro03coah.github.io/mimenu/logo-ine.png"];
+            const intentoActual = parseInt(imgEl.dataset.fallbackIdx || "0", 10);
+            if (intentoActual < fallbacks.length) {
+                imgEl.dataset.fallbackIdx = String(intentoActual + 1);
+                imgEl.src = fallbacks[intentoActual];
+            } else {
+                imgEl.style.display = "none";
+            }
+        }
+
+        function imprimirElementoPorId(elementId) {
+            const sourceEl = document.getElementById(elementId);
+            const portal = document.getElementById('printPortalContainer');
+            if (!sourceEl || !portal) {
+                window.print();
+                return;
+            }
+            portal.innerHTML = sourceEl.outerHTML;
+            const cloned = portal.firstElementChild;
+            if (cloned) {
+                cloned.classList.remove('d-none');
+                cloned.removeAttribute('contenteditable');
+            }
+            portal.style.display = 'block';
+            setTimeout(() => {
+                window.print();
+                setTimeout(() => {
+                    portal.style.display = 'none';
+                    portal.innerHTML = '';
+                }, 250);
+            }, 80);
+        }
+
+        function imprimirCartaOficial() {
+            imprimirElementoPorId('printableLetter');
+        }
+
+        async function generarPdfDeCartaOficial() {
+            const cartaEl = document.getElementById('printableLetter');
+            if (!cartaEl || !window.html2canvas || !window.jspdf) return null;
+
+            const tempWrapper = document.createElement('div');
+            tempWrapper.style.position = 'fixed';
+            tempWrapper.style.left = '-9999px';
+            tempWrapper.style.top = '0';
+            tempWrapper.style.width = '816px';
+            tempWrapper.style.background = '#ffffff';
+            tempWrapper.style.padding = '36px 44px';
+            tempWrapper.style.boxSizing = 'border-box';
+
+            const clone = cartaEl.cloneNode(true);
+            clone.removeAttribute('contenteditable');
+            clone.style.maxWidth = '100%';
+            clone.style.minHeight = 'auto';
+            clone.style.padding = '0';
+            clone.style.boxShadow = 'none';
+            tempWrapper.appendChild(clone);
+            document.body.appendChild(tempWrapper);
+
+            try {
+                const canvas = await html2canvas(tempWrapper, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff'
+                });
+                const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'pt',
+                    format: 'letter'
+                });
+
+                const pageWidth = pdf.internal.pageSize.getWidth();
+                const pageHeight = pdf.internal.pageSize.getHeight();
+                const margin = 24;
+                const usableWidth = pageWidth - margin * 2;
+                const imgHeight = (canvas.height * usableWidth) / canvas.width;
+
+                let heightLeft = imgHeight;
+                let position = margin;
+
+                pdf.addImage(imgData, 'JPEG', margin, position, usableWidth, imgHeight);
+                heightLeft -= (pageHeight - margin * 2);
+
+                while (heightLeft > 0) {
+                    position = heightLeft - imgHeight + margin;
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', margin, position, usableWidth, imgHeight);
+                    heightLeft -= (pageHeight - margin * 2);
+                }
+
+                pdf.save(nombreArchivoCartaPdf);
+                return pdf;
+            } finally {
+                document.body.removeChild(tempWrapper);
+            }
+        }
+
+        async function enviarCartaDocumentoPorWhatsApp() {
+            const btn = document.getElementById('btnEnviarCartaWhatsApp');
+            const textoOriginal = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Generando PDF...';
+            }
+
+            try {
+                await generarPdfDeCartaOficial();
+            } catch (e) {
+                // Si el navegador bloquea canvas por CORS de imagen externa, abrimos WhatsApp de todos modos
+            }
+
+            const mensajeWhatsApp = `${ultimoTextoNotificacionWhatsApp}\n\nSe generó el documento: *${nombreArchivoCartaPdf}* (adjúntalo desde tus descargas si deseas enviarlo por este chat).`;
+            window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(mensajeWhatsApp)}`, '_blank');
+
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = textoOriginal;
+            }
+        }
 
         function getColorForName(nombre) {
             let hash = 0;
@@ -1001,11 +1180,6 @@
             const mm = String(d.getMonth() + 1).padStart(2, '0');
             const dd = String(d.getDate()).padStart(2, '0');
             return `${yyyy}-${mm}-${dd}`;
-        }
-
-        function obtenerSiguienteDiaHabil(fechaFinStr) {
-            const iso = obtenerSiguienteDiaHabilIso(fechaFinStr);
-            return iso ? formatearFechaDDMMAAAA(iso) : "DD-MM-AAAA";
         }
 
         function esPersonalDeOficina(empOrReg) {
@@ -1546,7 +1720,6 @@
             } catch (e) {}
         }
 
-        // Semáforo de Conexión Firebase (.info/connected)
         function iniciarMonitoreoConexionFirebase() {
             const statusBadge = document.getElementById('firebaseStatusBadge');
             db.ref('.info/connected').on('value', function(snapshot) {
@@ -1900,11 +2073,11 @@
 
                     filasTablaCartaHtml += `
                         <tr>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: left;">${partidaStr}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(r.del)}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(r.al)}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${habilesOblig} días</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(reincorporaIso)}</td>
+                            <td style="text-align: left;">${partidaStr}</td>
+                            <td style="text-align: center;">${formatearFechaDDMMAAAA(r.del)}</td>
+                            <td style="text-align: center;">${formatearFechaDDMMAAAA(r.al)}</td>
+                            <td style="text-align: center;">${habilesOblig} días</td>
+                            <td style="text-align: center;">${formatearFechaDDMMAAAA(reincorporaIso)}</td>
                         </tr>`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
@@ -1926,13 +2099,13 @@
 
                     filasTablaCartaHtml += `
                         <tr>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: left;">${partidaStr}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(del)}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(al)}</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${habiles} días</td>
-                            <td style="padding: 6px; border: 1px solid #000; text-align: center;">${formatearFechaDDMMAAAA(reincorporaIso)}</td>
+                            <td style="text-align: left;">${partidaStr}</td>
+                            <td style="text-align: center;">${formatearFechaDDMMAAAA(del)}</td>
+                            <td style="text-align: center;">${formatearFechaDDMMAAAA(al)}</td>
+                            <td style="text-align: center;">${habiles} días</td>
+                            <td style="text-align: center;">${formatearFechaDDMMAAAA(reincorporaIso)}</td>
                         </tr>`;
-                    periodosMsgWhatsApp += `\n- Partida ${partidaStr}: ${formatearFechaDDMMAAAA(del)} al ${formatearFechaDDMMAAAA(al)}`;
+                    periodosMsgWhatsApp += `\n- Partida ${partidaStr}: ${formatearFechaDDMMAAAA(del)} al ${formatearFechaDDMMAAAA(al)} (${habiles} días, reincorpora ${formatearFechaDDMMAAAA(reincorporaIso)})`;
                     registros.push({
                         id: registros.length > 0 ? Math.max(...registros.map(reg => reg.id)) + 1 : 1,
                         mac: usuarioActual.mac, nombre, area: modulo, puesto, anio: anioSolicitud, periodo: `PARTIDA ${partidaStr}`,
@@ -1942,7 +2115,9 @@
                 }
             });
 
-            ultimoTextoNotificacionWhatsApp = `Hola Administrador, *${nombre}* (${modulo}) envió su solicitud:${periodosMsgWhatsApp}`;
+            const nombreArchivoLimpio = nombre.replace(/[^a-zA-Z0-9_-]/g, '_');
+            nombreArchivoCartaPdf = `Solicitud_Vacaciones_${nombreArchivoLimpio}_${anioSolicitud}.pdf`;
+            ultimoTextoNotificacionWhatsApp = `Hola Administrador, *${nombre}* (${puesto} – MAC ${modulo}) envió su solicitud de *${limiteDiasGlobal} días hábiles* (${anioSolicitud}):${periodosMsgWhatsApp}`;
 
             guardarEnFirebase();
             renderTablaConsultaPrevia();
@@ -1950,13 +2125,9 @@
             renderPanelDisponibilidadModulo();
 
             document.getElementById('printableLetter').innerHTML = `
-                <div class="alert alert-light border py-1 px-2 small text-muted d-print-none mb-3">
-                    <i class="fa-solid fa-pen-to-square me-1"></i> Puedes hacer clic sobre el texto de la carta para ajustarlo antes de imprimir.
-                </div>
-
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #000; padding-bottom: 8px; margin-bottom: 16px; gap: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #000; padding-bottom: 8px; margin-bottom: 14px; gap: 16px;">
                     <div>
-                        <img src="/root/logo-ine.png" alt="Logo INE" style="max-height: 58px; width: auto; display: block;">
+                        <img src="logo-ine.png" alt="Logo INE" data-fallback-idx="0" onerror="manejarErrorLogoIne(this)" style="max-height: 58px; width: auto; display: block;">
                     </div>
                     <div style="text-align: right; line-height: 1.3;">
                         <div style="font-weight: bold; font-size: 12pt;">INSTITUTO NACIONAL ELECTORAL</div>
@@ -1977,18 +2148,18 @@
                     <b>P R E S E N T E.</b>
                 </div>
 
-                <p style="text-align: justify; line-height: 1.55; margin-bottom: 14px;">
+                <p style="text-align: justify; line-height: 1.52; margin-bottom: 12px;">
                     Por medio de la presente, el/la que suscribe, <b>C. ${nombre}</b>, en mi caracter de <b>${puesto}</b> adscrito/a al Módulo de Atención Ciudadana <b>${modulo}</b>, me permito solicitar de la manera más atenta su valiosa autorización para disfrutar de <b>${limiteDiasGlobal} días hábiles</b> correspondientes a mi segundo periodo vacacional del ejercicio <b>${anioSolicitud}</b>, conforme al siguiente desglose:
                 </p>
 
-                <table style="width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 10.5pt;">
+                <table>
                     <thead>
-                        <tr style="background-color: #f1f5f9;">
-                            <th style="padding: 6px; border: 1px solid #000; text-align: left; font-weight: bold;">Partida</th>
-                            <th style="padding: 6px; border: 1px solid #000; text-align: center; font-weight: bold;">Del día</th>
-                            <th style="padding: 6px; border: 1px solid #000; text-align: center; font-weight: bold;">Al día</th>
-                            <th style="padding: 6px; border: 1px solid #000; text-align: center; font-weight: bold;">Días hábiles</th>
-                            <th style="padding: 6px; border: 1px solid #000; text-align: center; font-weight: bold;">Reincorporación</th>
+                        <tr>
+                            <th style="text-align: left;">Partida</th>
+                            <th style="text-align: center;">Del día</th>
+                            <th style="text-align: center;">Al día</th>
+                            <th style="text-align: center;">Días hábiles</th>
+                            <th style="text-align: center;">Reincorporación</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1996,15 +2167,15 @@
                     </tbody>
                 </table>
 
-                <p style="text-align: justify; line-height: 1.55; margin-bottom: 14px;">
+                <p style="text-align: justify; line-height: 1.52; margin-bottom: 12px;">
                     Asimismo, hago de su conocimiento que las actividades inherentes a mi cargo quedan debidamente organizados y coordinados con el personal del mismo, garantizando la continuidad en la atención ciudadana durante mi ausencia.
                 </p>
 
-                <p style="text-align: justify; line-height: 1.55; margin-bottom: 14px;">
+                <p style="text-align: justify; line-height: 1.52; margin-bottom: 14px;">
                     Agradeciendo de antemano las atenciones brindadas a la presente solicitud, quedo a sus apreciables órdenes.
                 </p>
 
-                <div style="display: flex; justify-content: space-between; margin-top: 44px; text-align: center; gap: 36px;">
+                <div style="display: flex; justify-content: space-between; margin-top: 42px; text-align: center; gap: 36px;">
                     <div style="flex: 1;">
                         <b>A T E N T A M E N T E</b>
                         <div style="border-top: 1px solid #000; margin-top: 52px; padding-top: 4px; line-height: 1.3;">
@@ -2024,7 +2195,7 @@
             new bootstrap.Modal(document.getElementById('modalCartaOficial')).show();
         }
 
-        function enviarWhatsAppSolicitud() { window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(ultimoTextoNotificacionWhatsApp)}`, '_blank'); }
+        function enviarWhatsAppSolicitud() { enviarCartaDocumentoPorWhatsApp(); }
         function enviarCorreoSimulado() { alert('Correo enviado a administración.'); }
         function notificarAdministradorWhatsApp() {
             let msg = `Reporte general solicitudes:\n`;
@@ -2417,11 +2588,7 @@
                     <td>${calcularDiasHabiles(r.delDia, r.alDia)}</td><td>${r.estado}</td>
                 </tr>`;
             });
-            let contenidoOriginal = document.body.innerHTML;
-            document.body.innerHTML = document.getElementById('printableReporteGeneral').innerHTML;
-            window.print();
-            document.body.innerHTML = contenidoOriginal;
-            window.location.reload();
+            imprimirElementoPorId('printableReporteGeneral');
         }
 
         function renderCalendar() {
